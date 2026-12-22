@@ -16,6 +16,7 @@ import CustomerFields from './CustomerFields.vue'
 import Knowledge from './Knowledge.vue'
 import CustomerReports from './CustomerReports.vue'
 import Lifecycle from './Lifecycle.vue'
+import AIStaff from './AIStaff.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -108,6 +109,7 @@ onBeforeUnmount(()=>count++)
   <Knowledge v-else-if="['/ai-agent/knowledge','/ai-agent/questions'].includes(page)"/>
   <CustomerReports v-else-if="['/reports/customer-analysis','/reports/tag'].includes(page)"/>
   <Lifecycle v-else-if="['/settings/team/lifecycle'].includes(page)"/>
+  <AIStaff v-else-if="['/ai-agent/debug'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
@@ -142,11 +144,7 @@ onBeforeUnmount(()=>count++)
    </form>
   </template>
   <section v-else-if="page==='/ai-agent/employee'">
-   <div class="card stacked">
-    <h3>{{t('AI 员工','AI agents')}}</h3>
-    <p class="muted">{{t('连接测试只验证模型接口，不会向访客自动回复。','Testing the connection does not enable automatic replies.')}}</p>
-    <div v-if="owner"><button class="btn" @click="go('/automation')">{{t('管理自动化','Manage automation')}}</button></div>
-   </div>
+   <AIStaff />
    <AISettings v-if="owner"/>
   </section>
   <div v-else class="card stacked editor"><p>{{t('当前页面暂不可用','Page unavailable')}}</p><button class="btn" @click="go('/chat')">{{t('返回聊天','Back to chat')}}</button></div>
