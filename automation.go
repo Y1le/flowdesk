@@ -101,7 +101,7 @@ func (a *App) automationCreate(r *http.Request, s Scope) (any, error) {
 	data.Value = strings.TrimSpace(data.Value)
 	if data.RequestID == "" || !chatText(data.RequestID, 128) || data.Name == "" || !chatText(data.Name, 80) ||
 		data.Keyword == "" || !chatText(data.Keyword, 100) || data.Value == "" || !chatText(data.Value, 5000) ||
-		data.Action == "tag" && !chatText(data.Value, 32) || (data.Action != "tag" && data.Action != "reply" && data.Action != "note") {
+		data.Action == "tag" && !chatText(data.Value, 64) || (data.Action != "tag" && data.Action != "reply" && data.Action != "note") {
 		return nil, problem(400, "Invalid rule")
 	}
 	return a.editAutomation(r, s, "create", func(tx *sql.Tx) (string, bool, error) {
@@ -113,6 +113,13 @@ func (a *App) automationCreate(r *http.Request, s Scope) (any, error) {
 			return "", false, err
 		}
 		n, err := res.RowsAffected()
+		if err == nil && n != 0 && data.Action == "tag" {
+			var kind string
+			err = tx.QueryRow(`SELECT kind FROM customer_tags WHERE project_id=$1 AND name=$2 FOR SHARE`, s.Project, data.Value).Scan(&kind)
+			if err == nil && kind == "manual" {
+				return "", false, problem(409, "Manual tags cannot be automated")
+			}
+		}
 		if err != nil || n != 0 {
 			return id, true, err
 		}

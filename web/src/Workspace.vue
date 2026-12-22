@@ -4,6 +4,7 @@ import {state,projectApi,go,toast,loadMe,t,formatTime,failure} from './client'
 import {subpaths} from './menu'
 import {titles,availableSections} from './nav'
 import {statusName,saveCsv} from './chatCommon'
+import Tags from './Tags.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -18,7 +19,7 @@ async function refresh(clear=false){
  if(clear){report.value=null;list.value=[];members.value=[];logs.value=[];code.value='';search.value='';reset()}
  loading.value=true
  try{
-  const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:page.value.startsWith('/customer/')?'/conversations':page.value==='/settings/team/members'?'/members':page.value==='/settings/monitor/operation-log'&&owner.value?'/audit':null
+  const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:['/customer/list','/customer/sessions'].includes(page.value)?'/conversations':page.value==='/settings/team/members'?'/members':page.value==='/settings/monitor/operation-log'&&owner.value?'/audit':null
   if(!request)return
   const data=await projectApi(request)
   if(id!==count)return
@@ -84,6 +85,7 @@ onBeforeUnmount(()=>count++)
     <p class="muted">{{t('接待指标按接待开始日期归属，消息按发送日统计。内部备注不计入消息量。','Session metrics use the start date. Messages use the send date. Notes are excluded.')}}</p>
    </div>
   </template>
+  <Tags v-else-if="page==='/customer/tags'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">

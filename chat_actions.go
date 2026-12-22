@@ -152,7 +152,7 @@ func (a *App) chatContact(r *http.Request, s Scope) (any, error) {
 			if tag == "" || seen[tag] {
 				continue
 			}
-			if len(tags) == 20 || !chatText(tag, 32) {
+			if len(tags) == 20 || !chatText(tag, 64) {
 				return nil, problem(400, "Invalid contact details")
 			}
 			seen[tag] = true

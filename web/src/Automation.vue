@@ -162,7 +162,7 @@ onBeforeUnmount(() => { disposed = true })
             </select>
           </label>
           <label>{{ draft.action==='tag' ? t('客户标签','Contact tag') : draft.action==='note' ? t('内部备注','Private note') : t('自动回复内容','Automatic reply') }}
-            <input v-if="draft.action==='tag'" class="field" required maxlength="32" v-model.trim="draft.value">
+            <input v-if="draft.action==='tag'" class="field" required maxlength="64" v-model.trim="draft.value">
             <textarea v-else class="field" required maxlength="5000" rows="4" v-model.trim="draft.value"></textarea>
           </label>
           <small>{{ t('新规则默认停用。确认内容后，请在列表中启用。','Rules are saved as disabled. Review the content before enabling.') }}</small>

@@ -139,11 +139,31 @@ async function action(name, assigneeID) {
     actionBusy.value = false
   }
 }
-function editContact() {
+const catalog = ref([]), newTag = ref('')
+function addTag() {
+  const tag = newTag.value.trim()
+  if (!tag) return
+  if (!contact.value.tags.includes(tag)) {
+    if (contact.value.tags.length >= 20 || Array.from(tag).length > 64) {
+      feedback.value = t('最多 20 个标签，每个最多 64 字','Up to 20 tags of 64 characters each')
+      return
+    }
+    contact.value.tags.push(tag)
+  }
+  feedback.value = ''
+  newTag.value = ''
+}
+async function editContact() {
   const {name,email,note,tags} = props.item
-  contact.value = {name,email,note,tags:tags?.join(', ') || ''}
+  contact.value = {name,email,note,tags:[...(tags || [])]}
   feedback.value = ''
   dialog.value = 'edit'
+  newTag.value = ''
+  catalog.value = []
+  try {
+    const data = await projectApi('/tags')
+    if (alive()) catalog.value = data.tags
+  } catch (e) { if (alive()) feedback.value = chatError(e) }
 }
 async function showReplies() {
   replySearch.value = ''
@@ -174,8 +194,9 @@ async function saveContact() {
   if (actionBusy.value || !alive()) return
   actionBusy.value = true
   try {
-    const tags = contact.value.tags.split(/[,，]/).map(x => x.trim()).filter(Boolean)
-    await projectApi(path+'/contact','PATCH',{...contact.value,tags})
+    addTag()
+    if (newTag.value.trim()) return
+    await projectApi(path+'/contact','PATCH',contact.value)
     if (alive()) {
       emit('change')
       dialog.value = ''
@@ -303,7 +324,14 @@ onBeforeUnmount(() => {
       <form class="edit-contact" @submit.prevent="saveContact">
         <label>{{ t('姓名','Name') }}<input v-model.trim="contact.name" class="field" maxlength="100" required></label>
         <label>{{ t('邮箱','Email') }}<input v-model.trim="contact.email" class="field" type="email" maxlength="254"></label>
-        <label>{{ t('标签（用逗号分隔，最多 20 个）','Tags (comma-separated, up to 20)') }}<input v-model="contact.tags" class="field"></label>
+        <label>{{ t('客户标签（最多 20 个）','Contact tags (up to 20)') }}
+          <input v-model="newTag" class="field" list="contact-tag-catalog" :placeholder="t('选择或输入标签，回车添加','Choose or enter a tag, then press Enter')" @keydown.enter.prevent="!$event.isComposing && addTag()">
+          <datalist id="contact-tag-catalog"><option v-for="tag in catalog" :key="tag.id" :value="tag.name"/></datalist>
+        </label>
+        <div class="hrow" style="flex-wrap:wrap">
+          <button type="button" class="btn" v-for="(tag,index) in contact.tags" :key="tag" @click="contact.tags.splice(index,1)">{{ tag }} ×</button>
+          <button type="button" class="btn" :disabled="!newTag.trim()" @click="addTag">{{ t('添加标签','Add tag') }}</button>
+        </div>
         <label>{{ t('备注','Notes') }}<textarea v-model="contact.note" rows="4" maxlength="2000"></textarea></label>
         <p v-if="feedback" class="error">{{ feedback }}</p>
         <button type="submit" class="btn primary" :disabled="actionBusy">{{ t('保存','Save') }}</button>

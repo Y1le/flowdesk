@@ -32,7 +32,7 @@
 | POST `/{id}/messages` | 请求含 client_id、body 与 kind。outgoing 发送给网站访客，note 仅内部可见。首次公开回复自动认领未分配的会话 |
 | POST `/{id}/action` | 请求含 action 和 version。支持 claim、assign、unassign、close、reopen、archive、unarchive。assign 另需 assignee_id。版本过期返回 409，须刷新再决定 |
 | POST `/{id}/action` | read 可附 seen_seq，建议传入已渲染的最后消息序号。mute 和 unmute 只修改本人的偏好。这三种动作独立于共享版本 |
-| PATCH `/{id}/contact` | 局部更新 name、email、tags 和 note。标签最多 20 个，每个最多 32 字符。客户备注最多 2000 字符。客户别名与备注不会同步到访客窗口 |
+| PATCH `/{id}/contact` | 局部更新 name、email、tags 和 note。标签最多 20 个，每个最多 64 字符。客户备注最多 2000 字符。客户别名与备注不会同步到访客窗口 |
 
 会话认领、变更与投递遵循项目权限。普通成员只可改动未分配或本人负责的接待状态。所有者可重新分配。公开回复须由实际接待者发送。手动重开由操作人接待，客户主动回聊则重新进入未分配。侧栏标签和内部备注可由本项目成员维护。
 
