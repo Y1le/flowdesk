@@ -103,6 +103,7 @@ func (a *App) handler(static http.Handler) http.Handler {
 	a.automationRoutes(m)
 	a.campaignRoutes(m)
 	a.operations(m)
+	a.sessionRoutes(m)
 	a.tagRoutes(m)
 	m.HandleFunc("GET /api/projects/{project}/events", a.socket)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { respond(w, nil, problem(404, "API not found")) })

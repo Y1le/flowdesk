@@ -16,6 +16,10 @@ const warning = ref('')
 const loading = ref(true)
 const sending = ref(false)
 const resetPrompt = ref(false)
+const evaluation = ref(null)
+const stars = ref(0)
+const feedback = ref('')
+const ratingBusy = ref(false)
 const history = ref()
 const input = ref()
 let currentRequest = null
@@ -48,6 +52,10 @@ function reset(next = '') {
   name.value = email.value = draft.value = ''
   sending.value = resetPrompt.value = false
   identity.value = next
+  evaluation.value = null
+  stars.value = 0
+  feedback.value = ''
+  ratingBusy.value = false
 }
 function logout() {
   reset()
@@ -73,6 +81,35 @@ async function load() {
 function authHeader() {
   return { Authorization: 'Bearer ' + identity.value }
 }
+async function checkRating(req) {
+  try {
+    const result = await api(endpoint + '/rating','GET',undefined,authHeader())
+    if (stopped || req !== sequence || ratingBusy.value) return
+    if (evaluation.value?.id !== result.id) {
+      feedback.value = ''
+      stars.value = 0
+    }
+    if (evaluation.value?.id === result.id && evaluation.value.rating) return
+    evaluation.value = result
+  } catch {
+    if (req === sequence) evaluation.value = null
+  }
+}
+async function rate() {
+  if (!evaluation.value?.id || !stars.value || ratingBusy.value) return
+  const current = epoch
+  const id = evaluation.value.id
+  const rating = stars.value
+  ratingBusy.value = true
+  try {
+    await api(endpoint + '/rating','POST',{id,rating,feedback:feedback.value},authHeader())
+    if (current === epoch && !stopped) evaluation.value = {id,rating}
+  } catch {
+    if (current === epoch && !stopped) warning.value = t('评分未保存，请刷新后核对','Could not submit rating. Check again after refreshing.')
+  } finally {
+    if (current === epoch) ratingBusy.value = false
+  }
+}
 async function receive(force = false) {
   if (!identity.value || stopped || (reading && !force)) return
   const req = ++sequence
@@ -84,6 +121,7 @@ async function receive(force = false) {
     const el = history.value
     const follow = !el || force || el.scrollHeight - el.clientHeight - el.scrollTop < 60
     messages.value = (rows || []).filter(m => ['incoming','outgoing'].includes(m.kind))
+    if (messages.value.length) checkRating(req)
     await nextTick()
     if (follow && history.value) history.value.scrollTop = history.value.scrollHeight
   } catch (err) {
@@ -188,6 +226,19 @@ onBeforeUnmount(() => {
           <small>{{ m.kind==='incoming' ? t('我','You') : m.author || t('客服','Support') }} · {{ visitorTime(m.created_at) }}</small>
         </div>
       </div>
+      <div v-if="evaluation?.id" class="rating">
+        <span v-if="evaluation.rating">{{ t('感谢评价','Thank you') }} · {{ evaluation.rating }} / 5</span>
+        <template v-else>
+          <span>{{t('本次接待已结束，欢迎评分','Chat ended. Rate your experience')}}</span>
+          <div>
+            <button v-for="n in 5" :key="n" type="button" :aria-label="n+' / 5'" :class="{gold:n<=stars}" :disabled="ratingBusy" @click="stars=n">★</button>
+          </div>
+          <div v-if="stars" class="hrow">
+            <input v-model.trim="feedback" class="field grow" maxlength="1000" :placeholder="t('反馈（选填）','Feedback (optional)')" @keydown.enter.prevent="rate">
+            <button type="button" class="btn primary" :disabled="ratingBusy" @click="rate">{{t('提交','Submit')}}</button>
+          </div>
+        </template>
+      </div>
       <div v-if="warning" class="warning" role="alert">
         {{ warning.message || warning }}
         <button v-if="!project" type="button" class="btn" @click="load">{{ t('重试','Retry') }}</button>
@@ -202,6 +253,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.rating{margin:8px 14px;text-align:center;font-size:13px;color:#52647e}
+.rating button:not(.btn){font-size:23px;padding:4px;color:#97a5b5}
+.rating button.gold{color:#df890e}
 .widget{background:#eff5fd;display:grid;place-items:center;height:100dvh;width:100%;padding:16px;color:#1e293b;font-size:14px}
 .panel{display:flex;flex-direction:column;border-radius:18px;overflow:hidden;width:min(100%,460px);min-height:0;height:min(740px,calc(100dvh - 32px));background:#fff;box-shadow:0 18px 64px #1d4ed81a}
 .heading,.write{display:flex;align-items:center;gap:11px;flex-shrink:0}

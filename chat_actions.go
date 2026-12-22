@@ -69,6 +69,13 @@ func (c *chatThread) transition(cmd chatCommand) error {
 		}
 		err = c.setAssignee(c.scope.User)
 	case "assign":
+		if c.assignee != "" && c.assignee != cmd.Assignee {
+			_, err = c.tx.Exec(`INSERT INTO session_transfers(project_id,session_id,from_id,to_id,operator_id)
+				VALUES($1,$2,$3,$4,$5)`, c.scope.Project, c.session, c.assignee, cmd.Assignee, c.scope.User)
+			if err != nil {
+				return err
+			}
+		}
 		subject = c.targetName
 		err = c.setAssignee(cmd.Assignee)
 	case "unassign":
