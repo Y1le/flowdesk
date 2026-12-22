@@ -1,6 +1,6 @@
 # FlowDesk
 
-**多租户客服与销售平台 · v0.2 开发版**
+**多租户客服与销售平台 · 开发版**
 
 Go · Vue 3 · PostgreSQL · Redis · [Elastic License 2.0](LICENSE)
 
@@ -47,9 +47,15 @@ Set-Location flowdesk
 | 平台与身份 | 注册登录、企业与项目、所有者和客服、邀请码、项目时区、审计、数据变更通知 | [账号和实时服务](docs/platform.md) |
 | 网站客服 | 插件与访客端、文本消息、接入和转接、未读、内部备注、重开、标签、归档 | [收发和回聊](docs/chat.md) |
 | 客服提效 | 项目话术，按关键词打标签、记备注和回复 | [话术](docs/replies.md) · [自动化](docs/automation.md) |
+| 接待记录 | 独立接待段、转接留痕、回聊、会话视图、回复评分 | [接待段](docs/sessions.md) · [视图](docs/views.md) |
 | 客户跟进 | 网站客户列表、手工登记订单、工单状态与跟进历史 | [订单与工单](docs/service.md) |
-| 营销 | 保存、编辑、检索和删除草稿，按标签估算人数 | [群发草稿](docs/campaigns.md) |
-| 经营分析 | 今天、7 天、30 天的接待统计与消息趋势 | [指标口径](docs/platform.md) |
+| 客户资料 | 客户标签、字段权限、日程与周期提醒、生命周期 | [标签](docs/tags.md) · [字段](docs/fields.md) · [日程](docs/schedule.md) · [阶段](docs/lifecycle.md) |
+| 服务质量 | 内部评分、一次申诉、管理员复核、人工会话分析、网站风险规则和证据 | [质检](docs/quality.md) · [会话分析](docs/session-analysis.md) · [风险](docs/risk.md) |
+| 营销 | 群发草稿、标签受众、多语言群发模板、消息模板预览及变量校验 | [草稿](docs/campaigns.md) · [群发模板](docs/broadcast-templates.md) · [消息模板](docs/message-templates.md) |
+| 资料与 AI | 素材分块上传、知识版本与复核、AI 员工及调试、授权后按预算识别阶段 | [素材](docs/materials.md) · [知识库](docs/knowledge.md) · [模型配置](docs/ai.md) · [AI 员工](docs/ai-staff.md) · [自动识别](docs/stage-ai.md) |
+| 经营分析 | 看板、渠道回聊、客户、标签、转化、成员效率和工作量 | [看板](docs/dashboard.md) · [客户与标签](docs/customer-reports.md) · [漏斗](docs/funnel.md) · [服务](docs/service-reports.md) |
+| 报表 | 跨日班次、响应分位数、Excel 工作簿、定时周报与历史快照 | [大报表](docs/bigtable.md) · [日报与周报](docs/digests.md) |
+| 团队 | 跨日班次、日历排班、上下线、忙碌原因、状态时长与操作审计 | [排班](docs/shifts.md) · [忙碌](docs/busy.md) · [在线](docs/online.md) · [登录](docs/loginlog.md) · [操作](docs/audit.md) |
 | 项目积分 | 分项目账本、预占与结算、待支付订单逻辑、整笔退款冲正测试 | [计费规则](docs/billing.md) |
 | 外部接入 | 33 个入口的分类、托管与支付 Go 接口、服务状态查询 | [联调样本与合作材料](docs/providers.md) |
 
@@ -62,7 +68,7 @@ Set-Location flowdesk
 
 ## 当前限制
 
-网站客服支持文本消息。营销模块只保存草稿，不触发真实投递。外部渠道、个人账号托管、支付和模型服务都未连接。生产部署还需要细粒度权限、数据库行级策略、服务账号分权、访客防滥用、HTTPS、身份恢复、密钥托管、备份恢复验证和监控。
+网站客服支持文本消息。营销模块只保存草稿，不触发真实投递。外部消息、个人账号托管和真实支付仍待服务商授权。设置页的接入教程可以记录准备进度。AI 支持 OpenAI、DeepSeek 与运营方配置的兼容接口，可选择项目密钥或平台积分。测试使用本地模拟服务，真实模型、费用与外发合规仍需联调。生命周期自动识别默认关闭，仅支持管理员设置上限后的平台积分模式。生产部署还需要细粒度权限、数据库行级策略、服务账号分权、访客防滥用、HTTPS、身份恢复、密钥托管、备份恢复验证和监控。
 
 ## 许可说明
 

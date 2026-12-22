@@ -1,35 +1,47 @@
 <script setup>
-import {ref,computed,watch,onBeforeUnmount} from 'vue'
+import {ref,computed,watch,onBeforeUnmount,defineAsyncComponent,h} from 'vue'
 import {state,projectApi,go,toast,loadMe,t,formatTime,failure} from './client'
 import {subpaths} from './menu'
 import {titles,availableSections} from './nav'
 import {statusName,saveCsv} from './chatCommon'
-import Tags from './Tags.vue'
-import Sessions from './Sessions.vue'
-import Schedule from './Schedule.vue'
-import LoginLog from './LoginLog.vue'
-import Shifts from './Shifts.vue'
-import AISettings from './AISettings.vue'
-import OnlineLog from './OnlineLog.vue'
-import ServiceReports from './ServiceReports.vue'
-import CustomerFields from './CustomerFields.vue'
-import Knowledge from './Knowledge.vue'
-import CustomerReports from './CustomerReports.vue'
-import Lifecycle from './Lifecycle.vue'
-import AIStaff from './AIStaff.vue'
-import Quality from './Quality.vue'
-import Dashboard from './Dashboard.vue'
-import AuditLog from './AuditLog.vue'
-import Views from './Views.vue'
-import Risk from './Risk.vue'
-import BigTable from './BigTable.vue'
-import HelpGuide from './HelpGuide.vue'
-import Funnel from './Funnel.vue'
-import Materials from './Materials.vue'
-import Busy from './Busy.vue'
-import MessageTemplates from './MessageTemplates.vue'
-import SessionAnalysis from './SessionAnalysis.vue'
-import Digests from './Digests.vue'
+function pageComponent(loader){
+ return defineAsyncComponent({
+  loader,
+  delay:200,
+  loadingComponent:()=>h('p',{role:'status',class:'muted'},t('正在打开页面…','Opening page…')),
+  errorComponent:()=>h('div',{role:'alert',class:'card'},[
+   h('p',t('页面加载失败，请检查网络后重新加载。','Could not load this page. Check your connection and reload.')),
+   h('button',{class:'btn',onClick:()=>location.reload()},t('重新加载','Reload'))
+  ]),
+  onError(error,retry,fail,attempts){if(attempts===1)retry();else fail()}
+ })
+}
+const Tags=pageComponent(()=>import('./Tags.vue'))
+const Sessions=pageComponent(()=>import('./Sessions.vue'))
+const Schedule=pageComponent(()=>import('./Schedule.vue'))
+const LoginLog=pageComponent(()=>import('./LoginLog.vue'))
+const Shifts=pageComponent(()=>import('./Shifts.vue'))
+const AISettings=pageComponent(()=>import('./AISettings.vue'))
+const OnlineLog=pageComponent(()=>import('./OnlineLog.vue'))
+const ServiceReports=pageComponent(()=>import('./ServiceReports.vue'))
+const CustomerFields=pageComponent(()=>import('./CustomerFields.vue'))
+const Knowledge=pageComponent(()=>import('./Knowledge.vue'))
+const CustomerReports=pageComponent(()=>import('./CustomerReports.vue'))
+const Lifecycle=pageComponent(()=>import('./Lifecycle.vue'))
+const AIStaff=pageComponent(()=>import('./AIStaff.vue'))
+const Quality=pageComponent(()=>import('./Quality.vue'))
+const Dashboard=pageComponent(()=>import('./Dashboard.vue'))
+const AuditLog=pageComponent(()=>import('./AuditLog.vue'))
+const Views=pageComponent(()=>import('./Views.vue'))
+const Risk=pageComponent(()=>import('./Risk.vue'))
+const BigTable=pageComponent(()=>import('./BigTable.vue'))
+const HelpGuide=pageComponent(()=>import('./HelpGuide.vue'))
+const Funnel=pageComponent(()=>import('./Funnel.vue'))
+const Materials=pageComponent(()=>import('./Materials.vue'))
+const Busy=pageComponent(()=>import('./Busy.vue'))
+const MessageTemplates=pageComponent(()=>import('./MessageTemplates.vue'))
+const SessionAnalysis=pageComponent(()=>import('./SessionAnalysis.vue'))
+const Digests=pageComponent(()=>import('./Digests.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')

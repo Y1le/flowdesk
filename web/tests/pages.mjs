@@ -33,6 +33,7 @@ try {
       const html=await renderToString(app)
       const body=html.match(/<main[^>]*>([\s\S]+)<\/main>/)?.[1] || ''
       assert(body.length>60,path+' empty')
+      assert.doesNotMatch(body,/Could not load this page|页面加载失败/,path)
       assert.doesNotMatch(body,/Page unavailable|当前页面暂不可用/,path)
       if (path.startsWith('/settings/help/')) {
         assert(body.includes('<progress'),path)
