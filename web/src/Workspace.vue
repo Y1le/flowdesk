@@ -23,6 +23,7 @@ import AuditLog from './AuditLog.vue'
 import Views from './Views.vue'
 import Risk from './Risk.vue'
 import BigTable from './BigTable.vue'
+import HelpGuide from './HelpGuide.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -119,6 +120,7 @@ onBeforeUnmount(()=>count++)
   <Views v-else-if="['/settings/team/views'].includes(page)"/>
   <Risk v-else-if="['/customer/risk-center','/settings/team/risk-config'].includes(page)"/>
   <BigTable v-else-if="['/reports/big-table'].includes(page)"/>
+  <HelpGuide v-else-if="['/settings/help/ai-robot','/settings/help/coze','/settings/help/coze-global','/settings/help/dify','/settings/help/openai-assistant','/settings/help/gptbots','/settings/help/whatsapp-warmup','/settings/help/line-warmup'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

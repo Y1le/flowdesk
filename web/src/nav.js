@@ -7,7 +7,7 @@ export const sections=[
  row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library','/customer/session-qc','/customer/session-qc/report','/customer/risk-center','/settings/team/risk-config'),
  row('营销','Marketing','megaphone','/marketing/broadcast','/marketing/broadcast-template','/settings/team/lifecycle'),row('AI 中心','AI center','robot-2','/ai-agent/employee','/ai-agent/knowledge','/ai-agent/debug','/ai-agent/questions','/automation')]},
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
- row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/dashboard','/reports/channel','/reports/big-table','/reports/member-efficiency','/reports/agent-workload','/reports/customer-analysis','/reports/tag'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/team/views','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system','/settings/customer-fields')]}
+ row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/dashboard','/reports/channel','/reports/big-table','/reports/member-efficiency','/reports/agent-workload','/reports/customer-analysis','/reports/tag'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/team/views','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system','/settings/customer-fields','/settings/help/ai-robot','/settings/help/coze','/settings/help/coze-global','/settings/help/dify','/settings/help/openai-assistant','/settings/help/gptbots','/settings/help/whatsapp-warmup','/settings/help/line-warmup')]}
 ]
 const ownerPages = new Set(['/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/reports/dashboard','/reports/channel','/ai-agent/debug','/reports/customer-analysis','/reports/tag','/settings/customer-fields','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload','/settings/monitor/online-log','/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
 export function allowed(path) {
@@ -51,6 +51,14 @@ export function titles(){
  '/customer/risk-center':t('风险中心','Risk center'),
  '/settings/team/risk-config':t('AI 风险管理','Risk settings'),
  '/reports/big-table':t('大报表','Detailed report'),
+ '/settings/help/ai-robot':t('AI 机器人配置教程','AI setup'),
+ '/settings/help/coze':t('Coze 国内版接入教程','Coze China'),
+ '/settings/help/coze-global':t('Coze 国际版接入教程','Coze Global'),
+ '/settings/help/dify':t('Dify 接入教程','Dify'),
+ '/settings/help/openai-assistant':t('OpenAI Responses 接入教程','OpenAI Responses'),
+ '/settings/help/gptbots':t('GPTBots 接入教程','GPTBots'),
+ '/settings/help/whatsapp-warmup':t('WhatsApp 养号指南','WhatsApp account guide'),
+ '/settings/help/line-warmup':t('LINE 养号指南','LINE account guide'),
  '/knowledge/library':t('话术库','Saved replies'),
  '/channels/overview':t('连接渠道','Connect channels'),'/channels/plugin':t('网站客服','Website chat'),'/channels/proxy_manage':t('代理管理','Proxies'),
  '/customer/list':t('客户列表','Customers'),'/customer/orders':t('订单管理','Orders'),'/customer/tickets':t('工单管理','Tickets'),'/customer/sessions':t('会话列表','Conversations'),

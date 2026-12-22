@@ -34,6 +34,17 @@ try {
       const body=html.match(/<main[^>]*>([\s\S]+)<\/main>/)?.[1] || ''
       assert(body.length>60,path+' empty')
       assert.doesNotMatch(body,/Page unavailable|当前页面暂不可用/,path)
+      if (path.startsWith('/settings/help/')) {
+        assert(body.includes('<progress'),path)
+        assert(body.includes(titles()[path]),path)
+        assert.equal((body.match(/type="checkbox"/g)||[]).length,path.endsWith('ai-robot')?4:3,path)
+        if(path.endsWith('ai-robot')) {
+          assert(body.includes(lang==='zh'?'打开 调试台':'Open Debug console'))
+        } else {
+          assert.match(body,/href="https:\/\//)
+          assert(body.includes(lang==='zh'?'待接入':'Integration pending'))
+        }
+      }
       if (path==='/channels/plugin') {
         assert(body.includes('http://127.0.0.1:8317/embed.js'))
         assert(body.includes('/widget/'+state.project.widget_key+'?lang='+lang))
@@ -42,7 +53,21 @@ try {
       count++
     }
   }
+  state.route='/settings/help/dify'
+  const guideHTML=async()=> (await renderToString(createSSRApp(App))).match(/<article[^>]*>([\s\S]+)<\/article>/)?.[1] || ''
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>key==='flow.help.v1.staff.test.dify'?'[0,0,2,11]':null
+  }})
+  assert.match(await guideHTML(),/value="2"/)
+  state.project.id='elsewhere'
+  assert.match(await guideHTML(),/value="0"/)
+  state.project.id='test'
+  state.user.id='another'
+  assert.match(await guideHTML(),/value="0"/)
+  state.user.id='staff'
   state.project.role='agent'
+  state.route='/settings/help/ai-robot'
+  assert(!(await guideHTML()).includes('Open Debug console'))
   state.route='/menu-customization'
   const restricted=await renderToString(createSSRApp(App))
   assert(!restricted.includes('Marketing') && !restricted.includes('Audit log') && !restricted.includes('Automation'))
@@ -50,7 +75,7 @@ try {
   const agentItems = availableSections().flatMap(group=>group.items)
   assert(agentItems.find(item=>item.path==='/customer/list').paths.includes('/settings/team/lifecycle'))
   assert(!agentItems.some(item=>item.paths.includes('/marketing/broadcast')))
-  for (const path of ['/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
+  for (const path of ['/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
   }
