@@ -27,6 +27,7 @@ import HelpGuide from './HelpGuide.vue'
 import Funnel from './Funnel.vue'
 import Materials from './Materials.vue'
 import Busy from './Busy.vue'
+import MessageTemplates from './MessageTemplates.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -127,6 +128,7 @@ onBeforeUnmount(()=>count++)
   <Funnel v-else-if="['/reports/funnel'].includes(page)"/>
   <Materials v-else-if="['/knowledge/material'].includes(page)"/>
   <Busy v-else-if="['/reports/busy-stats'].includes(page)"/>
+  <MessageTemplates v-else-if="['/marketing/template'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
