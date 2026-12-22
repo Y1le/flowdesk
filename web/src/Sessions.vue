@@ -135,7 +135,8 @@ onBeforeUnmount(()=>{disposed=true;serial++})
       <option value="">{{t('全部评分','All ratings')}}</option>
       <option v-for="score in 5" :key="score" :value="score">{{score}} ★</option>
     </select>
-    <button type="button" class="btn" @click="mode='filter'"><i class="ri-price-tag-3-line"></i>{{draft.tag||t('会话标签管理','Session labels')}}</button>
+    <button type="button" class="btn" @click="go('/customer/tags')"><i class="ri-price-tag-3-line"></i>{{t('会话标签管理','Manage labels')}}</button>
+    <button type="button" class="btn" @click="mode='filter'">{{draft.tag||t('筛选会话标签','Filter session labels')}}</button>
     <button class="btn primary">{{t('查询','Search')}}</button>
   </form>
   <div class="hint"><i class="ri-information-line"></i>{{t('默认显示最近 30 天会话记录，可修改日期范围','Showing the last 30 days by default. Change the dates for older sessions.')}} · {{state.project.timezone}}</div>
@@ -194,7 +195,7 @@ onBeforeUnmount(()=>{disposed=true;serial++})
     <section role="dialog" aria-modal="true" class="sheet stacked">
       <button class="close-panel" :aria-label="t('关闭','Close')" @click="mode=''"><i class="ri-close-line"></i></button>
       <template v-if="mode==='filter'">
-        <h3>{{t('会话标签管理','Session labels')}}</h3>
+        <h3>{{t('筛选会话标签','Filter session labels')}}</h3>
         <p class="muted">{{t('在详情中修改标签，或选择多条会话批量添加。','Edit labels in details or select sessions to add labels in bulk.')}}</p>
         <input v-model="draft.tag" class="field" maxlength="32" :placeholder="t('筛选会话标签','Filter by session label')">
         <div class="hrow"><button class="btn" v-for="name in new Set(rows.flatMap(x=>x.tags))" :key="name" @click="draft.tag=name">{{name}}</button></div>
