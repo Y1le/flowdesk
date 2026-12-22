@@ -15,6 +15,7 @@ import ServiceReports from './ServiceReports.vue'
 import CustomerFields from './CustomerFields.vue'
 import Knowledge from './Knowledge.vue'
 import CustomerReports from './CustomerReports.vue'
+import Lifecycle from './Lifecycle.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -39,7 +40,8 @@ async function refresh(clear=false){
   else logs.value=data
  }catch(e){if(id===count)failure(e)}finally{if(id===count)loading.value=false}
 }
-const filtered=computed(()=>list.value.filter(x=>[x.name,x.email,x.note,...x.tags,x.last_message].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
+const stageMembers=ref(null)
+const filtered=computed(()=>list.value.filter(x=>(!stageMembers.value||stageMembers.value.has(x.contact_id))&&[x.name,x.email,x.note,...x.tags,x.last_message].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
 const visibleMembers=computed(()=>members.value.filter(x=>(x.name+x.email).toLowerCase().includes(search.value.toLowerCase())))
 const metrics=computed(()=>{
  let r=report.value
@@ -62,7 +64,7 @@ const auditLabels=computed(()=>({'project.created':t('创建项目','Project cre
 function exportRows(){
  saveCsv('contacts.csv',[[t('姓名','Name'),t('邮箱','Email'),t('标签','Tags'),t('备注','Notes')],...filtered.value.map(x=>[x.name,x.email,x.tags.join(', '),x.note])])
 }
-watch(page,()=>refresh(true),{immediate:true})
+watch(page,()=>{stageMembers.value=null;refresh(true)},{immediate:true})
 watch(()=>[days.value,state.version,state.project.timezone],()=>refresh())
 onBeforeUnmount(()=>count++)
 </script>
@@ -105,8 +107,10 @@ onBeforeUnmount(()=>count++)
   <CustomerFields v-else-if="['/settings/customer-fields'].includes(page)"/>
   <Knowledge v-else-if="['/ai-agent/knowledge','/ai-agent/questions'].includes(page)"/>
   <CustomerReports v-else-if="['/reports/customer-analysis','/reports/tag'].includes(page)"/>
+  <Lifecycle v-else-if="['/settings/team/lifecycle'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
+    <Lifecycle compact @filter="stageMembers=$event" />
     <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">
     <button class="btn" @click="search=''">{{t('重置','Reset')}}</button>
     <button class="btn" v-if="owner" @click="exportRows" :disabled="!filtered.length">{{t('导出','Export')}}</button>

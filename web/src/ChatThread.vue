@@ -1,4 +1,5 @@
 <script setup>
+import ContactStage from './ContactStage.vue'
 import ContactFields from './ContactFields.vue'
 import { computed, ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { state, t, projectApi, toast, formatTime, go } from './client.js'
@@ -288,6 +289,7 @@ onBeforeUnmount(() => {
         <dt>{{ t('备注','Notes') }}</dt><dd>{{ item.note || '—' }}</dd>
       </dl>
       <button class="btn" @click="editContact">{{ t('编辑资料','Edit profile') }}</button>
+      <ContactStage :key="item.contact_id" :contact-id="item.contact_id" />
       <ContactFields :key="item.contact_id" :contact-id="item.contact_id" />
     </aside>
 

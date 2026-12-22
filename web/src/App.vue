@@ -14,11 +14,11 @@ import BroadcastTemplates from './BroadcastTemplates.vue'
 import Campaigns from './Campaigns.vue'
 import MenuEditor from './MenuEditor.vue'
 import {navigation,readMenu,defaultMenu} from './menu'
-import {sections,titles,allowed,availableSections} from './nav'
+import {titles,allowed,availableSections} from './nav'
 const widget=location.pathname.match(/^\/widget\/([a-f0-9]{32})\/?$/)?.[1]
 const compact=ref(!widget&&localStorage.getItem('flow.compact')==='yes'),mobile=ref(false),panel=ref(''),search=ref(''),input=ref(),name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([]),reminders=ref([])
 const key=computed(()=>state.project?.id)
-const moduleName=computed(()=>sections.flatMap(s=>s.items).find(i=>i.paths.includes(state.route))?.path)
+const moduleName=computed(()=>availableSections().flatMap(s=>s.items).find(i=>i.paths.includes(state.route))?.path)
 const title=computed(()=>titles()[state.route]||t('工作台','Workspace'))
 const shown=computed(()=>navigation(availableSections(),state.menu))
 const activeMenu=computed(()=>shown.value.flatMap(g=>g.items).find(i=>i.promoted&&i.path===state.route)?.id||moduleName.value)

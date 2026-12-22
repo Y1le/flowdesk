@@ -46,6 +46,10 @@ try {
   state.route='/menu-customization'
   const restricted=await renderToString(createSSRApp(App))
   assert(!restricted.includes('Marketing') && !restricted.includes('Audit log') && !restricted.includes('Automation'))
+  const {availableSections} = await server.ssrLoadModule('/src/nav.js')
+  const agentItems = availableSections().flatMap(group=>group.items)
+  assert(agentItems.find(item=>item.path==='/customer/list').paths.includes('/settings/team/lifecycle'))
+  assert(!agentItems.some(item=>item.paths.includes('/marketing/broadcast')))
   for (const path of ['/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
