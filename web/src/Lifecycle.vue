@@ -2,6 +2,7 @@
 import {computed,ref,watch,onUnmounted} from 'vue'
 import {state,t,projectApi,toast} from './client'
 import ContactStage from './ContactStage.vue'
+import StageAI from './StageAI.vue'
 const props=defineProps({compact:Boolean})
 const emit=defineEmits(['filter'])
 const data=ref(null),busy=ref(false),loading=ref(false),error=ref('')
@@ -100,10 +101,7 @@ onUnmounted(()=>{epoch++;if(props.compact)emit('filter',null)})
    <label v-if="data"><input type="checkbox" :checked="data.enabled" :disabled="!owner||busy||loading" @change="$event.target.checked=data.enabled;mutate('','PATCH',{enabled:!data.enabled,version:data.version})"> {{t('开启客户生命周期','Enable lifecycle')}}</label>
    <button class="btn" :disabled="busy||loading" @click="refresh()">{{t('刷新','Refresh')}}</button>
   </div>
-  <div class="bar ai">
-   <label><input type="checkbox" disabled> {{t('AI 自动识别','Automatic AI recognition')}}</label>
-   <span class="muted">{{t('暂不可用。识别模型与费用未确定，历史消息范围为 0 至 50 条。','Unavailable. Model and pricing are pending. History range is 0 to 50 messages.')}}</span>
-  </div>
+  <StageAI v-if="owner&&data" :key="state.project.id+'-'+data.version"/>
   <div class="bar">
    <strong class="grow">{{t('阶段管理','Manage stages')}}</strong>
    <button class="btn primary" v-if="owner" @click="edit()">+ {{t('新增阶段','Add stage')}}</button>
@@ -193,7 +191,6 @@ onUnmounted(()=>{epoch++;if(props.compact)emit('filter',null)})
 .inline-filter{width:auto;max-width:min(185px,100%)}
 .bar,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .bar{margin-bottom:16px}
-.ai{background:#f5f7fb;padding:12px;border-radius:8px}
 small{display:block;font-size:12px;color:#748197;margin-top:6px}
 .tools{font-size:13px}
 h2{margin:0}

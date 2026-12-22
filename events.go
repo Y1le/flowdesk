@@ -105,6 +105,7 @@ func (a *App) drain(ctx context.Context) error {
 	return tx.Commit()
 }
 func (a *App) worker(ctx context.Context) {
+	go a.stageAIWorker(ctx)
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	purge := time.NewTicker(15 * time.Minute)
