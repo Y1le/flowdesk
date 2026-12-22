@@ -26,6 +26,7 @@ import BigTable from './BigTable.vue'
 import HelpGuide from './HelpGuide.vue'
 import Funnel from './Funnel.vue'
 import Materials from './Materials.vue'
+import Busy from './Busy.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -125,6 +126,7 @@ onBeforeUnmount(()=>count++)
   <HelpGuide v-else-if="['/settings/help/ai-robot','/settings/help/coze','/settings/help/coze-global','/settings/help/dify','/settings/help/openai-assistant','/settings/help/gptbots','/settings/help/whatsapp-warmup','/settings/help/line-warmup'].includes(page)"/>
   <Funnel v-else-if="['/reports/funnel'].includes(page)"/>
   <Materials v-else-if="['/knowledge/material'].includes(page)"/>
+  <Busy v-else-if="['/reports/busy-stats'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

@@ -1,6 +1,7 @@
 <script setup>
 import {computed,ref,watch,onMounted,onUnmounted,nextTick} from 'vue'
 import {api,projectApi,state,loadMe,t,toast,lang,go,failure,formatTime} from './client'
+import BusyToggle from './BusyToggle.vue'
 import Chat from './Chat.vue'
 import Widget from './Widget.vue'
 import Billing from './Billing.vue'
@@ -87,6 +88,7 @@ const zones=Intl.supportedValuesOf('timeZone')
    <strong class="crumb">{{title}}</strong>
    <div class="grow"></div>
    <button class="finder" @click="open('search')"><i class="ri-search-line"></i><span>{{t('搜索','Search')}}</span><kbd>Ctrl+K</kbd></button>
+   <BusyToggle :key="state.project.id"/>
    <button class="language" @click="lang" :title="t('切换英文','Switch to Chinese')"><i class="ri-translate-2"></i> {{ t('English','中文') }}</button>
    <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length||reminders.length" class="dot"></small></button>
    <button class="profile-btn" @click="open('account')"><span class="avatar">{{initial}}<small :class="['dot',state.synced?'online':'']"></small></span>

@@ -75,7 +75,7 @@ try {
   const agentItems = availableSections().flatMap(group=>group.items)
   assert(agentItems.find(item=>item.path==='/customer/list').paths.includes('/settings/team/lifecycle'))
   assert(!agentItems.some(item=>item.paths.includes('/marketing/broadcast')))
-  for (const path of ['/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
+  for (const path of ['/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
   }
