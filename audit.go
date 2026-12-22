@@ -19,6 +19,20 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"material.upload":            {"ai", "上传素材", "Material uploaded"},
+	"material.update":            {"ai", "编辑素材", "Material updated"},
+	"material.sync":              {"ai", "素材同步到知识库", "Material published to knowledge base"},
+	"material.unlink":            {"ai", "取消知识库关联", "Material unlinked"},
+	"material.delete":            {"ai", "删除素材", "Material deleted"},
+	"risk.settings":              {"customers", "更新检测设置", "Risk settings updated"},
+	"risk.rule":                  {"customers", "更新检测规则", "Risk rule updated"},
+	"risk.flag":                  {"customers", "标记风险", "Risk flagged"},
+	"risk.decision":              {"customers", "复核风险", "Risk reviewed"},
+	"risk.contact":               {"customers", "修改风险名单", "Risk list changed"},
+	"view.created":               {"team", "创建会话视图", "Inbox view created"},
+	"view.updated":               {"team", "修改会话视图", "Inbox view updated"},
+	"view.deleted":               {"team", "删除会话视图", "Inbox view deleted"},
+	"view.permissions":           {"team", "设置视图权限", "View permissions updated"},
 	"ai.settings":                {"ai", "更新模型设置", "Model settings updated"},
 	"ai.staff.create":            {"ai", "创建AI 员工", "AI staff profile created"},
 	"ai.staff.delete":            {"ai", "删除AI 员工", "AI staff profile deleted"},

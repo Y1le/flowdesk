@@ -4,7 +4,7 @@ export const sections=[
  {zh:'工作台',en:'WORKSPACE',items:[
  row('首页','Home','home-5','/home'),row('聊天','Chat','chat-3','/chat'),row('集成','Integrations','puzzle','/channels/overview','/channels/plugin','/channels/proxy_manage'),row('项目积分','Credits','box-3','/settings/team/subscription')]},
  {zh:'业务运营',en:'OPERATIONS',items:[
- row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library','/customer/session-qc','/customer/session-qc/report','/customer/risk-center','/settings/team/risk-config'),
+ row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library','/knowledge/material','/customer/session-qc','/customer/session-qc/report','/customer/risk-center','/settings/team/risk-config'),
  row('营销','Marketing','megaphone','/marketing/broadcast','/marketing/broadcast-template','/settings/team/lifecycle'),row('AI 中心','AI center','robot-2','/ai-agent/employee','/ai-agent/knowledge','/ai-agent/debug','/ai-agent/questions','/automation')]},
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
  row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/dashboard','/reports/channel','/reports/funnel','/reports/big-table','/reports/member-efficiency','/reports/agent-workload','/reports/customer-analysis','/reports/tag'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/team/views','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system','/settings/customer-fields','/settings/help/ai-robot','/settings/help/coze','/settings/help/coze-global','/settings/help/dify','/settings/help/openai-assistant','/settings/help/gptbots','/settings/help/whatsapp-warmup','/settings/help/line-warmup')]}
@@ -60,6 +60,7 @@ export function titles(){
  '/settings/help/whatsapp-warmup':t('WhatsApp 养号指南','WhatsApp account guide'),
  '/settings/help/line-warmup':t('LINE 养号指南','LINE account guide'),
  '/reports/funnel':t('转化漏斗','Conversion funnel'),
+ '/knowledge/material':t('素材库','Materials'),
  '/knowledge/library':t('话术库','Saved replies'),
  '/channels/overview':t('连接渠道','Connect channels'),'/channels/plugin':t('网站客服','Website chat'),'/channels/proxy_manage':t('代理管理','Proxies'),
  '/customer/list':t('客户列表','Customers'),'/customer/orders':t('订单管理','Orders'),'/customer/tickets':t('工单管理','Tickets'),'/customer/sessions':t('会话列表','Conversations'),
