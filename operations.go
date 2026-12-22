@@ -15,6 +15,7 @@ func (a *App) operations(m *http.ServeMux) {
 	})
 	a.project(m, "GET /api/projects/{project}/reports", a.report)
 	a.project(m, "GET /api/projects/{project}/audit", a.audit)
+	m.HandleFunc("GET /api/projects/{project}/audit/export", a.auditExport)
 	a.project(m, "GET /api/projects/{project}/providers", a.providers)
 }
 
@@ -73,26 +74,6 @@ func (a *App) report(r *http.Request, s Scope) (any, error) {
 		out = append(out, result{"day": k, "incoming": trend[k][0], "outgoing": trend[k][1]})
 	}
 	return result{"from": from, "to": to, "timezone": name, "sessions": sessions, "contacts": contacts, "closed": closed, "answers": answers, "first": first, "median": median, "incoming": incoming, "outgoing": outgoing, "trend": out}, nil
-}
-func (a *App) audit(r *http.Request, s Scope) (any, error) {
-	if s.Role != "owner" {
-		return nil, problem(403, "Owner access required")
-	}
-	rows, e := a.db.QueryContext(r.Context(), `SELECT u.name,a.action,a.detail,a.created_at FROM audit a JOIN users u ON u.id=a.actor_id WHERE project_id=$1 ORDER BY a.id DESC LIMIT 100`, s.Project)
-	if e != nil {
-		return nil, e
-	}
-	defer rows.Close()
-	out := []result{}
-	for rows.Next() {
-		var name, action, detail string
-		var at time.Time
-		if e = rows.Scan(&name, &action, &detail, &at); e != nil {
-			return nil, e
-		}
-		out = append(out, result{"name": name, "action": action, "detail": detail, "at": at})
-	}
-	return out, rows.Err()
 }
 
 // No default provider. Each authorized integration must implement a distinct

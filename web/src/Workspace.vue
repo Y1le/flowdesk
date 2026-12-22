@@ -19,28 +19,28 @@ import Lifecycle from './Lifecycle.vue'
 import AIStaff from './AIStaff.vue'
 import Quality from './Quality.vue'
 import Dashboard from './Dashboard.vue'
+import AuditLog from './AuditLog.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
 const nav=computed(()=>availableSections().flatMap(g=>g.items).find(i=>i.paths.includes(page.value)))
-const search=ref(''),days=ref(7),report=ref(null),list=ref([]),members=ref([]),logs=ref([]),code=ref(''),busy=ref(false),loading=ref(false)
+const search=ref(''),days=ref(7),report=ref(null),list=ref([]),members=ref([]),code=ref(''),busy=ref(false),loading=ref(false)
 const zones=['UTC',...Intl.supportedValuesOf('timeZone')]
 const edited=ref({})
 function reset(){const {name,timezone,widget_enabled}=state.project;edited.value={name,timezone,widget_enabled}}
 let count=0
 async function refresh(clear=false){
  const id=++count
- if(clear){report.value=null;list.value=[];members.value=[];logs.value=[];code.value='';search.value='';reset()}
+ if(clear){report.value=null;list.value=[];members.value=[];code.value='';search.value='';reset()}
  loading.value=true
  try{
-  const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:page.value==='/customer/list'?'/conversations':page.value==='/settings/team/members'?'/members':page.value==='/settings/monitor/operation-log'&&owner.value?'/audit':null
+  const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:page.value==='/customer/list'?'/conversations':page.value==='/settings/team/members'?'/members':null
   if(!request)return
   const data=await projectApi(request)
   if(id!==count)return
   if(request.startsWith('/reports'))report.value=data
   else if(request==='/conversations')list.value=data
   else if(request==='/members')members.value=data
-  else logs.value=data
  }catch(e){if(id===count)failure(e)}finally{if(id===count)loading.value=false}
 }
 const stageMembers=ref(null)
@@ -63,7 +63,6 @@ async function remove(m){
  if(!window.confirm(t('确认移除此客服？进行中的会话会退回未分配。','Remove agent? Open chats will return to the queue.')))return
  try{await projectApi('/members/'+m.id,'DELETE');await refresh()}catch(e){failure(e)}
 }
-const auditLabels=computed(()=>({'project.created':t('创建项目','Project created'),'project.updated':t('更新设置','Settings updated'),'member.joined':t('加入项目','Member joined'),'member.removed':t('移出成员','Member removed')}))
 function exportRows(){
  saveCsv('contacts.csv',[[t('姓名','Name'),t('邮箱','Email'),t('标签','Tags'),t('备注','Notes')],...filtered.value.map(x=>[x.name,x.email,x.tags.join(', '),x.note])])
 }
@@ -133,10 +132,7 @@ onBeforeUnmount(()=>count++)
    <div class="gridwrap"><table><thead><tr><th>{{t('昵称','Name')}}</th><th>{{t('账号','Email')}}</th><th>{{t('角色','Role')}}</th><th>{{t('操作','Action')}}</th></tr></thead>
    <tbody><tr v-for="m in visibleMembers" :key="m.id"><td>{{m.name}}</td><td>{{m.email||'—'}}</td><td>{{m.role==='owner'?t('项目管理员','Owner'):t('客服','Agent')}}</td><td><button class="blue" v-if="owner&&m.role==='agent'" @click="remove(m)">{{t('移除','Remove')}}</button></td></tr></tbody></table></div></div>
   </template>
-  <template v-else-if="page==='/settings/monitor/operation-log'">
-   <div v-if="!owner" class="blank">{{t('仅项目管理员可查看','Project owners only')}}</div>
-   <div v-else class="gridwrap"><table><thead><tr><th>{{t('时间','Time')}}</th><th>{{t('成员','Member')}}</th><th>{{t('操作','Action')}}</th><th>{{t('详情','Details')}}</th></tr></thead><tbody><tr v-for="row in logs" :key="row.at"><td>{{formatTime(row.at)}}</td><td>{{row.name}}</td><td>{{auditLabels[row.action]||row.action}}</td><td>{{row.detail}}</td></tr></tbody></table></div>
-  </template>
+  <AuditLog v-else-if="page==='/settings/monitor/operation-log'"/>
   <template v-else-if="page==='/settings/team/system'">
    <form class="card stacked editor" @submit.prevent="save">
     <h3>{{t('项目设置','Project settings')}}</h3>

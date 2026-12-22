@@ -1,0 +1,297 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/csv"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+type auditEvent struct{ category, zh, en string }
+
+var auditCategories = map[string][2]string{
+	"team": {"团队与设置", "Team and settings"}, "customers": {"客户", "Customers"}, "service": {"客服", "Service"},
+	"marketing": {"营销", "Marketing"}, "ai": {"AI 与知识库", "AI and knowledge"}, "other": {"其他", "Other"},
+}
+
+var auditEvents = map[string]auditEvent{
+	"ai.settings":                {"ai", "更新模型设置", "Model settings updated"},
+	"ai.staff.create":            {"ai", "创建AI 员工", "AI staff profile created"},
+	"ai.staff.delete":            {"ai", "删除AI 员工", "AI staff profile deleted"},
+	"ai.staff.update":            {"ai", "更新AI 员工", "AI staff profile updated"},
+	"automation.create":          {"service", "创建自动化规则", "Automation rule created"},
+	"automation.delete":          {"service", "删除自动化规则", "Automation rule deleted"},
+	"automation.disable":         {"service", "停用自动化规则", "Automation rule disabled"},
+	"automation.enable":          {"service", "启用自动化规则", "Automation rule enabled"},
+	"broadcast_template.created": {"marketing", "创建群发模板", "Campaign template created"},
+	"broadcast_template.deleted": {"marketing", "删除群发模板", "Campaign template deleted"},
+	"broadcast_template.updated": {"marketing", "更新群发模板", "Campaign template updated"},
+	"crm.orders.cancelled":       {"service", "订单已取消", "Order cancelled"},
+	"crm.orders.fulfilled":       {"service", "订单已履约", "Order fulfilled"},
+	"crm.orders.paid":            {"service", "订单已付款", "Order paid"},
+	"crm.orders.pending":         {"service", "订单待付款", "Order pending"},
+	"crm.orders.refunded":        {"service", "订单已退款", "Order refunded"},
+	"crm.tickets.closed":         {"service", "工单已关闭", "Ticket closed"},
+	"crm.tickets.completed":      {"service", "工单已完成", "Ticket completed"},
+	"crm.tickets.pending":        {"service", "工单待处理", "Ticket pending"},
+	"crm.tickets.processing":     {"service", "工单处理中", "Ticket in progress"},
+	"draft.created":              {"marketing", "创建群发草稿", "Campaign draft created"},
+	"draft.deleted":              {"marketing", "删除群发草稿", "Campaign draft deleted"},
+	"draft.updated":              {"marketing", "更新群发草稿", "Campaign draft updated"},
+	"field.agent":                {"customers", "成员更新字段值", "Agent changed a field"},
+	"field.created":              {"customers", "创建自定义字段", "Custom field created"},
+	"field.deleted":              {"customers", "删除自定义字段", "Custom field deleted"},
+	"field.sdk":                  {"customers", "插件更新字段值", "Widget changed a field"},
+	"field.updated":              {"customers", "更新自定义字段", "Custom field updated"},
+	"knowledge.create":           {"ai", "创建知识库资料", "Knowledge entry created"},
+	"knowledge.delete":           {"ai", "删除知识库资料", "Knowledge entry deleted"},
+	"knowledge.update":           {"ai", "更新知识库资料", "Knowledge entry updated"},
+	"lifecycle.enabled":          {"customers", "设置客户生命周期", "Lifecycle setting changed"},
+	"member.joined":              {"team", "加入项目", "Member joined"},
+	"member.removed":             {"team", "移除项目成员", "Member removed"},
+	"project.created":            {"team", "创建项目", "Project created"},
+	"project.updated":            {"team", "更新项目设置", "Project settings updated"},
+	"quality.dispute":            {"service", "提交质检申诉", "Quality score disputed"},
+	"quality.label":              {"service", "添加质检标签", "Quality label added"},
+	"quality.review":             {"service", "复核质检评分", "Quality score reviewed"},
+	"quality.score":              {"service", "提交质检评分", "Quality score recorded"},
+	"question.approve":           {"ai", "审核通过问题", "Question approved"},
+	"question.reject":            {"ai", "驳回问题", "Question rejected"},
+	"question.submit":            {"ai", "提交问题", "Question submitted"},
+	"reply.create":               {"service", "创建快捷话术", "Saved reply created"},
+	"reply.delete":               {"service", "删除快捷话术", "Saved reply deleted"},
+	"reply.update":               {"service", "更新快捷话术", "Saved reply updated"},
+	"roster.assign":              {"team", "分配班次", "Shift assigned"},
+	"roster.availability":        {"team", "更新在线状态", "Availability updated"},
+	"roster.enforce":             {"team", "更改排班约束", "Roster enforcement changed"},
+	"schedule.cancel":            {"customers", "取消跟进", "Follow-up cancelled"},
+	"schedule.complete":          {"customers", "完成跟进", "Follow-up completed"},
+	"schedule.create":            {"customers", "创建跟进计划", "Follow-up created"},
+	"schedule.delete":            {"customers", "删除跟进计划", "Follow-up deleted"},
+	"schedule.dismiss":           {"customers", "忽略跟进提醒", "Reminder dismissed"},
+	"schedule.reopen":            {"customers", "重新打开跟进", "Follow-up reopened"},
+	"schedule.update":            {"customers", "更新跟进计划", "Follow-up updated"},
+	"session.export":             {"service", "导出会话", "Sessions exported"},
+	"session.labels":             {"service", "更新会话标签", "Session labels updated"},
+	"shift.create":               {"team", "创建班次", "Shift created"},
+	"shift.delete":               {"team", "删除班次", "Shift deleted"},
+	"shift.update":               {"team", "更新班次", "Shift updated"},
+	"stage.assigned":             {"customers", "分配客户阶段", "Stage assigned"},
+	"stage.created":              {"customers", "创建客户阶段", "Stage created"},
+	"stage.deleted":              {"customers", "删除客户阶段", "Stage deleted"},
+	"stage.updated":              {"customers", "更新客户阶段", "Stage updated"},
+	"tag.created":                {"customers", "创建标签", "Tag created"},
+	"tag.deleted":                {"customers", "删除标签", "Tag deleted"},
+	"tag.linked":                 {"customers", "关联客户标签", "Tag linked"},
+	"tag.unlinked":               {"customers", "取消关联客户标签", "Tag unlinked"},
+	"tag.updated":                {"customers", "更新标签", "Tag updated"},
+	"tag_group.created":          {"customers", "创建标签组", "Tag group created"},
+	"tag_group.deleted":          {"customers", "删除标签组", "Tag group deleted"},
+	"tag_group.updated":          {"customers", "更新标签组", "Tag group updated"},
+}
+
+func auditDetail(action, detail string) string {
+	switch action {
+	case "project.updated":
+		if validZone(detail) {
+			return detail
+		}
+	case "ai.settings":
+		if detail == "disabled" || detail == "byok" || detail == "platform" {
+			return detail
+		}
+	case "roster.enforce", "roster.availability", "lifecycle.enabled":
+		if detail == "true" || detail == "false" {
+			return detail
+		}
+	}
+	return ""
+}
+
+func auditCell(value string) string {
+	trimmed := strings.TrimLeftFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\ufeff' })
+	if trimmed != "" && strings.ContainsAny(trimmed[:1], "=+-@") {
+		return "'" + value
+	}
+	return value
+}
+
+func (a *App) audit(r *http.Request, s Scope) (any, error) { return a.auditQuery(r, s, nil) }
+func (a *App) auditExport(w http.ResponseWriter, r *http.Request) {
+	s, err := a.scope(r)
+	if err == nil {
+		_, err = a.auditQuery(r, s, w)
+	}
+	if err != nil {
+		if w.Header().Get("Content-Disposition") != "" {
+			panic(http.ErrAbortHandler)
+		}
+		respond(w, nil, err)
+	}
+}
+
+func (a *App) auditQuery(r *http.Request, s Scope, w http.ResponseWriter) (any, error) {
+	if s.Role != "owner" {
+		return nil, problem(403, "Owner access required")
+	}
+	ctx := r.Context()
+	tx, err := a.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var tz string
+	err = tx.QueryRowContext(ctx, `SELECT p.timezone FROM projects p JOIN members m ON m.project_id=p.id WHERE p.id=$1 AND m.user_id=$2 AND m.role='owner'`, s.Project, s.User).Scan(&tz)
+	if err == sql.ErrNoRows {
+		return nil, problem(403, "Owner access required")
+	}
+	if err != nil {
+		return nil, err
+	}
+	zone, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, err
+	}
+	q := r.URL.Query()
+	from, err := loginBoundary(q.Get("from"), zone, false)
+	if err != nil {
+		return nil, err
+	}
+	to, err := loginBoundary(q.Get("to"), zone, true)
+	if err != nil {
+		return nil, err
+	}
+	legacy := len(q) == 0 && w == nil
+	page, size := 1, 20
+	if legacy {
+		size = 100
+	}
+	if q.Has("page") {
+		page, _ = strconv.Atoi(q.Get("page"))
+	}
+	if q.Has("size") {
+		size, _ = strconv.Atoi(q.Get("size"))
+	}
+	search, category, member := strings.ToLower(strings.TrimSpace(q.Get("q"))), q.Get("category"), q.Get("member")
+	outcome := q.Get("result")
+	if outcome != "" && outcome != "success" && outcome != "failure" {
+		return nil, problem(400, "Invalid audit result")
+	}
+	_, known := auditCategories[category]
+	if page < 1 || page > 1000000 || size < 1 || size > 100 || category != "" && !known || len(member) > 64 || utf8.RuneCountInString(search) > 120 || strings.ContainsRune(member+search, 0) || from != nil && to != nil && !from.Before(*to) {
+		return nil, problem(400, "Invalid audit filters")
+	}
+	lang := 0
+	if q.Get("lang") == "en" {
+		lang = 1
+	}
+	system := [2]string{"系统", "System"}[lang]
+	allowed, match := []string{}, []string{}
+	for code, ev := range auditEvents {
+		if ev.category == category || category == "other" {
+			allowed = append(allowed, code)
+		}
+		if search != "" && strings.Contains(strings.ToLower(code+" "+ev.zh+" "+ev.en), search) {
+			match = append(match, code)
+		}
+	}
+	const where = ` FROM audit a LEFT JOIN users u ON u.id=a.actor_id
+ WHERE a.project_id=$1 AND ($2::timestamptz IS NULL OR a.created_at >= $2)
+ AND ($3::timestamptz IS NULL OR a.created_at < $3) AND ($4::text='' OR COALESCE(a.actor_id,'system')=$4)
+ AND ($5::text='' OR (a.action=ANY($6::text[]))<>($5='other'))
+ AND ($7::text='' OR strpos(lower(COALESCE(u.name,'系统 System')),$7)>0 OR a.action=ANY($8::text[]))
+ AND $9::boolean`
+	args := []any{s.Project, from, to, member, category, allowed, search, match, outcome != "failure"}
+	total := 0
+	actors := []result{}
+	if w == nil && !legacy {
+		if err = tx.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&total); err != nil {
+			return nil, err
+		}
+		people, e := tx.QueryContext(ctx, `SELECT DISTINCT COALESCE(a.actor_id,'system'),COALESCE(u.name,$2)
+  FROM audit a LEFT JOIN users u ON u.id=a.actor_id WHERE a.project_id=$1 ORDER BY 2,1`, s.Project, system)
+		if e != nil {
+			return nil, e
+		}
+		defer people.Close()
+		for people.Next() {
+			var id, name string
+			if e = people.Scan(&id, &name); e != nil {
+				return nil, e
+			}
+			actors = append(actors, result{"id": id, "name": name})
+		}
+		if e = people.Err(); e != nil {
+			return nil, e
+		}
+	}
+	query := "SELECT COALESCE(u.name,''),a.action,a.detail,a.created_at" + where + " ORDER BY a.id DESC"
+	if w == nil {
+		query += " LIMIT $10 OFFSET $11"
+		args = append(args, size, (page-1)*size)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var writer *csv.Writer
+	if w != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="audit.csv"`)
+		if _, err = w.Write([]byte("\ufeff")); err != nil {
+			return nil, err
+		}
+		writer = csv.NewWriter(w)
+		writer.UseCRLF = true
+		if err = writer.Write([][]string{{"时间 (" + tz + ")", "成员", "分类", "操作", "详情", "结果"}, {"Time (" + tz + ")", "Member", "Category", "Action", "Details", "Result"}}[lang]); err != nil {
+			return nil, err
+		}
+	}
+	items := []result{}
+	for rows.Next() {
+		var name, code, detail string
+		var at time.Time
+		if err = rows.Scan(&name, &code, &detail, &at); err != nil {
+			return nil, err
+		}
+		if name == "" {
+			name = system
+		}
+		ev, ok := auditEvents[code]
+		if !ok {
+			code = "other"
+			ev = auditEvent{"other", "其他操作", "Other action"}
+		}
+		categoryName := auditCategories[ev.category][lang]
+		label := [2]string{ev.zh, ev.en}[lang]
+		detail = auditDetail(code, detail)
+		if writer != nil {
+			if err = writer.Write([]string{at.In(zone).Format("2006-01-02 15:04:05 -07:00"), auditCell(name), categoryName, label, auditCell(detail), [2]string{"已提交", "Committed"}[lang]}); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		items = append(items, result{"name": name, "action": code, "detail": detail, "at": at, "category": categoryName, "label": label, "result": "success"})
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if writer != nil {
+		writer.Flush()
+		return nil, writer.Error()
+	}
+	if legacy {
+		return items, nil
+	}
+	categories := map[string]string{}
+	for key, title := range auditCategories {
+		categories[key] = title[lang]
+	}
+	return result{"items": items, "total": total, "page": page, "size": size, "actors": actors, "categories": categories, "timezone": tz}, nil
+}
