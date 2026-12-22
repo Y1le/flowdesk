@@ -4,11 +4,21 @@ import { state, t, projectApi, formatTime } from './client'
 
 const owner = computed(() => state.project?.role === 'owner')
 const saved = ref(null), mode = ref('disabled'), model = ref(''), key = ref('')
+const provider = ref('compatible')
+const active = computed(() => saved.value?.providers?.find(p=>p.id===provider.value) || saved.value)
+const providerName = id => ({openai:'OpenAI',deepseek:'DeepSeek',compatible:t('兼容接口','Compatible endpoint')})[id]
+const reuse = computed(()=>saved.value?.has_key && saved.value.provider===provider.value)
+function switchProvider(){
+  key.value=''
+  notice.value=''
+  mode.value='disabled'
+  model.value=''
+}
 const busy = ref(false), notice = ref(''), testing = ref(false)
 const options = computed(() => [
   { id: 'disabled', title: t('关闭', 'Off'), text: t('停用项目模型', 'Disable the project model'), available: true },
-  { id: 'platform', title: t('平台积分', 'Project credits'), text: t('从本项目扣除积分', 'Use this project’s balance'), available: saved.value?.platform },
-  { id: 'byok', title: t('自带密钥', 'Your API key'), text: t('由模型服务商计费', 'Billed by your provider'), available: saved.value?.byok }
+  { id: 'platform', title: t('平台积分', 'Project credits'), text: t('从本项目扣除积分', 'Use this project’s balance'), available: active.value?.platform },
+  { id: 'byok', title: t('自带密钥', 'Your API key'), text: t('由模型服务商计费', 'Billed by your provider'), available: active.value?.byok }
 ])
 const messages = computed(() => ({
   load: t('读取失败，请刷新。', 'Could not load settings. Refresh to retry.'),
@@ -22,15 +32,16 @@ const messages = computed(() => ({
   rejected: t('服务商拒绝请求，请检查模型和权限。', 'The provider rejected the request. Check the model and permissions.'),
   success: t('已收到模型响应。', 'The model responded.')
 }))
-const dirty = computed(() => mode.value !== saved.value?.mode || model.value !== saved.value?.model || !!key.value)
+const dirty = computed(() => provider.value!==saved.value?.provider || mode.value !== saved.value?.mode || model.value !== saved.value?.model || !!key.value)
 const usable = computed(() => options.value.find(item => item.id === mode.value)?.available)
-const removing = computed(() => saved.value?.has_key && mode.value !== 'byok')
+const removing = computed(() => saved.value?.has_key && (mode.value !== 'byok' || provider.value!==saved.value.provider))
 const canSave = computed(() => dirty.value && usable.value && (mode.value === 'disabled' ||
-  (saved.value.models.includes(model.value) && (mode.value !== 'byok' || key.value || saved.value.has_key))))
+  (active.value.models.includes(model.value) && (mode.value !== 'byok' || key.value || reuse.value))))
 let seq = 0
 
 function adopt(data) {
   saved.value = data
+  provider.value = data.provider
   mode.value = data.mode
   model.value = data.model
   key.value = ''
@@ -38,7 +49,7 @@ function adopt(data) {
 function choose(value) {
   if (value === mode.value) return
   mode.value = value
-  model.value = value === 'disabled' ? '' : model.value || saved.value.models[0] || ''
+  model.value = value === 'disabled' ? '' : model.value || active.value.models[0] || ''
   key.value = ''
   notice.value = ''
 }
@@ -65,7 +76,7 @@ async function save() {
   const id = ++seq
   busy.value = true
   notice.value = ''
-  const body = { version: saved.value.version, mode: mode.value, model: model.value }
+  const body = { version: saved.value.version, provider: provider.value, mode: mode.value, model: model.value }
   if (key.value) body.key = key.value
   key.value = ''
   try {
@@ -115,28 +126,33 @@ watch([() => state.project?.id, owner], refresh, { immediate: true })
     <p v-if="!owner">{{ t('仅项目管理员可管理模型和密钥。', 'Only project owners can manage models and keys.') }}</p>
     <p v-else-if="!saved && busy" role="status">{{ t('正在加载…', 'Loading…') }}</p>
     <template v-else-if="saved">
-      <p>{{ t('AI 员工、翻译和质检共用本项目的模型设置。', 'AI staff, translation and quality checks share this project’s model settings.') }}</p>
+      <p>{{ t('此配置用于本项目的模型调用。切换服务商需重新选择付费方式。', 'Select a billing mode again when changing provider.') }}</p>
       <form @submit.prevent="save">
+        <label>{{t('模型服务商','Model provider')}}
+          <select class="field" v-model="provider" :disabled="busy" @change="switchProvider">
+            <option v-for="p in saved.providers" :key="p.id" :value="p.id">{{providerName(p.id)}}</option>
+          </select>
+        </label>
         <div class="choices">
           <label v-for="opt in options" :key="opt.id" :class="{ active: mode === opt.id, unavailable: !opt.available }">
             <input type="radio" name="ai-mode" :value="opt.id" :checked="mode === opt.id" :disabled="busy || !opt.available" @change="choose(opt.id)">
             <span><b>{{ opt.title }}</b><small>{{ opt.available ? opt.text : t('服务端未配置', 'Unavailable on server') }}</small></span>
           </label>
         </div>
-        <p v-if="!saved.host">{{ t('运营方尚未配置模型服务和可选模型。', 'The operator has not configured a provider and model list.') }}</p>
+        <p v-if="!active.models.length">{{ t('运营方尚未配置模型服务和可选模型。', 'The operator has not configured a provider and model list.') }}</p>
         <div v-if="mode !== 'disabled'" class="fields">
           <label>{{ t('模型', 'Model') }}
             <select class="field" v-model="model" :disabled="busy || !usable" required>
-              <option v-if="model && !saved.models.includes(model)" :value="model" disabled>{{ model }} · {{ t('不可用', 'Unavailable') }}</option>
-              <option v-for="name in saved.models" :key="name" :value="name">{{ name }}</option>
+              <option v-if="model && !active.models.includes(model)" :value="model" disabled>{{ model }} · {{ t('不可用', 'Unavailable') }}</option>
+              <option v-for="name in active.models" :key="name" :value="name">{{ name }}</option>
             </select>
           </label>
           <label v-if="mode === 'byok'">{{ t('服务商 API 密钥', 'Provider API key') }}
-            <input class="field" type="password" v-model="key" :disabled="busy || !usable" :required="!saved.has_key" maxlength="4096" autocomplete="new-password" spellcheck="false"
-              :placeholder="saved.has_key ? t('已保存，留空保留原密钥', 'Saved. Leave blank to keep it') : t('输入新密钥', 'Enter a new key')">
+            <input class="field" type="password" v-model="key" :disabled="busy || !usable" :required="!reuse" maxlength="4096" autocomplete="new-password" spellcheck="false"
+              :placeholder="reuse ? t('已保存，留空保留原密钥', 'Saved. Leave blank to keep it') : t('输入新密钥', 'Enter a new key')">
           </label>
         </div>
-        <p v-if="mode !== 'disabled' && saved.host">{{ t('服务商地址', 'Provider host') }} · {{ saved.host }}</p>
+        <p v-if="mode !== 'disabled' && active.host">{{ t('服务商地址', 'Provider host') }} · {{ active.host }}</p>
         <p v-if="removing" role="alert">{{ t('保存后将删除本项目已存的 API 密钥。', 'Saving will remove the stored API key from this project.') }}</p>
         <p v-else-if="saved.mode !== 'disabled' && !saved.ready && !dirty" role="alert">{{ t('当前模型或密钥不可用，请重新配置。', 'The current model or key is unavailable. Update the settings.') }}</p>
         <div class="hrow">

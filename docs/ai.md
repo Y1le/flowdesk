@@ -4,6 +4,18 @@
 
 AI 员工、翻译和质检的后端可通过 `aiService.selectModel(ctx, scope)` 读取当前项目配置。它会重新核对项目成员身份，返回仅供服务端使用的模型和凭据。业务模块仍须检查自己的权限、授权数据范围及费用。这里实现了设置、选择和连接测试，尚未运行上述业务任务。
 
+## 模型服务商
+
+每项目选择一个服务商。兼容接口沿用原有 FLOWDESK_AI_ 配置。另两种服务商有固定的官方地址。三组配置可同时加载。按需设置各组 MODELS、PLATFORM_KEY、TEST_CREDITS 和 TEST_RATE，分别管理可选模型、运营密钥与连接测试积分。FLOWDESK_AI_MASTER_KEY 为全局加密密钥。未配置的模型或计费参数不会自动回退。项目切换服务商时必须重新选择模式，自带密钥需要重新输入。
+
+| provider | 环境变量前缀 | 连接方式 |
+| --- | --- | --- |
+| compatible | FLOWDESK_AI_ | 运营方配置的完整 HTTPS Chat Completions 地址 |
+| openai | FLOWDESK_OPENAI_ | [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/)，请求使用 max_completion_tokens |
+| deepseek | FLOWDESK_DEEPSEEK_ | [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion)，连接测试关闭思考模式 |
+
+设置读写包含 provider，省略时使用 compatible 以兼容已有部署。模型名相同的服务商也不会共用已存的项目密钥。连接测试只验证测试请求可返回文本，正式业务需要单独配置数据授权和定价。
+
 ## 配置模型服务
 
 服务启动时从运行环境读取下列变量。所有实例使用相同的配置。只向服务进程注入密钥，不写入前端变量、仓库或访问日志。对外提供管理页面时必须启用 HTTPS。

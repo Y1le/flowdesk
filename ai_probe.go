@@ -33,6 +33,7 @@ func (svc *aiService) test(r *http.Request, s Scope) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	svc = model.service
 	quote := svc.quote(s.Project, model)
 	if quote == "" {
 		return nil, problem(503, "AI test rate unavailable")
@@ -42,8 +43,8 @@ func (svc *aiService) test(r *http.Request, s Scope) (any, error) {
 	}
 
 	var status string
-	err = svc.db.QueryRowContext(ctx, `INSERT INTO ai_probes(project_id,request_id,user_id,version,mode,model,status)
- SELECT a.project_id,$2,m.user_id,a.version,a.mode,a.model,'running'
+	err = svc.db.QueryRowContext(ctx, `INSERT INTO ai_probes(project_id,request_id,user_id,version,mode,model,status,provider)
+ SELECT a.project_id,$2,m.user_id,a.version,a.mode,a.model,'running',a.provider
  FROM ai_settings a JOIN members m ON m.project_id=a.project_id
  WHERE a.project_id=$1 AND m.user_id=$3 AND a.version=$4 AND m.role='owner'
  ON CONFLICT DO NOTHING RETURNING status`, s.Project, in.Request, s.User, model.version).Scan(&status)
@@ -102,7 +103,17 @@ func (svc *aiService) finish(ctx context.Context, project, request, status strin
 }
 
 func (svc *aiService) probe(ctx context.Context, model aiModel) string {
-	payload, _ := json.Marshal(result{"model": model.name, "messages": []result{{"role": "user", "content": "Reply with OK."}}, "max_tokens": 8})
+	data := result{"model": model.name, "messages": []result{{"role": "user", "content": "Reply with OK."}}}
+	switch svc.provider {
+	case "openai":
+		data["max_completion_tokens"] = 128
+	case "deepseek":
+		data["thinking"] = result{"type": "disabled"}
+		data["max_tokens"] = 16
+	default:
+		data["max_tokens"] = 8
+	}
+	payload, _ := json.Marshal(data)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, svc.endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return "rejected"

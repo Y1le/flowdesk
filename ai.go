@@ -18,6 +18,8 @@ import (
 
 type aiService struct {
 	*App
+	provider                    string
+	providers                   map[string]*aiService
 	endpoint, host, platformKey string
 	models                      []string
 	cipher                      cipher.AEAD
@@ -27,12 +29,13 @@ type aiService struct {
 }
 
 type aiSettings struct {
-	mode, model string
-	version     int
-	encrypted   []byte
+	provider, mode, model string
+	version               int
+	encrypted             []byte
 }
 
 type aiModel struct {
+	service                *aiService
 	name, mode, credential string
 	version                int
 }
@@ -52,15 +55,25 @@ func aiKeyValid(key string) bool {
 }
 
 func newAIService(a *App) *aiService {
-	svc := &aiService{App: a, models: []string{}, client: &http.Client{
+	root := loadAIProvider(a, "compatible", "FLOWDESK_AI_", os.Getenv("FLOWDESK_AI_ENDPOINT"))
+	root.providers = map[string]*aiService{
+		"compatible": root,
+		"openai":     loadAIProvider(a, "openai", "FLOWDESK_OPENAI_", "https://api.openai.com/v1/chat/completions"),
+		"deepseek":   loadAIProvider(a, "deepseek", "FLOWDESK_DEEPSEEK_", "https://api.deepseek.com/chat/completions"),
+	}
+	return root
+}
+
+func loadAIProvider(a *App, provider, prefix, address string) *aiService {
+	svc := &aiService{App: a, provider: provider, models: []string{}, client: &http.Client{
 		Timeout:       12 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-	endpoint, err := url.Parse(os.Getenv("FLOWDESK_AI_ENDPOINT"))
+	endpoint, err := url.Parse(address)
 	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" {
 		return svc
 	}
-	for _, entry := range strings.Split(os.Getenv("FLOWDESK_AI_MODELS"), ",") {
+	for _, entry := range strings.Split(os.Getenv(prefix+"MODELS"), ",") {
 		model := strings.TrimSpace(entry)
 		if aiModelName.MatchString(model) && !slices.Contains(svc.models, model) {
 			svc.models = append(svc.models, model)
@@ -70,7 +83,7 @@ func newAIService(a *App) *aiService {
 		return svc
 	}
 	svc.endpoint, svc.host = endpoint.String(), endpoint.Host
-	if key := os.Getenv("FLOWDESK_AI_PLATFORM_KEY"); aiKeyValid(key) {
+	if key := os.Getenv(prefix + "PLATFORM_KEY"); aiKeyValid(key) {
 		svc.platformKey = key
 	}
 	if raw, err := base64.StdEncoding.DecodeString(os.Getenv("FLOWDESK_AI_MASTER_KEY")); err == nil && len(raw) == 32 {
@@ -78,8 +91,8 @@ func newAIService(a *App) *aiService {
 			svc.cipher, _ = cipher.NewGCMWithRandomNonce(block)
 		}
 	}
-	rate := os.Getenv("FLOWDESK_AI_TEST_RATE")
-	cost, err := strconv.ParseInt(os.Getenv("FLOWDESK_AI_TEST_CREDITS"), 10, 64)
+	rate := os.Getenv(prefix + "TEST_RATE")
+	cost, err := strconv.ParseInt(os.Getenv(prefix+"TEST_CREDITS"), 10, 64)
 	if err == nil && cost > 0 && cost <= maxCreditValue && aiModelName.MatchString(rate) {
 		svc.testCredits, svc.rate = cost, rate
 	}
@@ -95,14 +108,18 @@ func (svc *aiService) routes(m *http.ServeMux) {
 }
 
 func (svc *aiService) keyScope(project string) []byte {
+	if svc.provider != "compatible" {
+		return []byte("project-ai-v2\x00" + project + "\x00" + svc.provider + "\x00" + svc.endpoint)
+	}
 	return []byte("project-ai-v1\x00" + project + "\x00" + svc.endpoint)
 }
 
 func (svc *aiService) resolve(project string, cfg aiSettings) (aiModel, error) {
-	if !slices.Contains(svc.models, cfg.model) {
+	svc = svc.providers[cfg.provider]
+	if svc == nil || !slices.Contains(svc.models, cfg.model) {
 		return aiModel{}, problem(503, "AI model unavailable")
 	}
-	model := aiModel{name: cfg.model, mode: cfg.mode, version: cfg.version}
+	model := aiModel{service: svc, name: cfg.model, mode: cfg.mode, version: cfg.version}
 	switch cfg.mode {
 	case "platform":
 		model.credential = svc.platformKey
@@ -122,9 +139,9 @@ func (svc *aiService) resolve(project string, cfg aiSettings) (aiModel, error) {
 
 func (svc *aiService) lookup(ctx context.Context, s Scope) (aiSettings, error) {
 	var cfg aiSettings
-	err := svc.db.QueryRowContext(ctx, `SELECT COALESCE(a.mode,'disabled'),COALESCE(a.model,''),COALESCE(a.version,0),a.key_cipher
+	err := svc.db.QueryRowContext(ctx, `SELECT COALESCE(a.mode,'disabled'),COALESCE(a.model,''),COALESCE(a.version,0),a.key_cipher,COALESCE(a.provider,'compatible')
  FROM members m LEFT JOIN ai_settings a ON a.project_id=m.project_id
- WHERE m.project_id=$1 AND m.user_id=$2 AND m.role=$3`, s.Project, s.User, s.Role).Scan(&cfg.mode, &cfg.model, &cfg.version, &cfg.encrypted)
+ WHERE m.project_id=$1 AND m.user_id=$2 AND m.role=$3`, s.Project, s.User, s.Role).Scan(&cfg.mode, &cfg.model, &cfg.version, &cfg.encrypted, &cfg.provider)
 	if err == sql.ErrNoRows {
 		return cfg, problem(403, "Project access denied")
 	}
@@ -140,6 +157,7 @@ func (svc *aiService) selectModel(ctx context.Context, s Scope) (aiModel, error)
 }
 
 func (svc *aiService) quote(project string, model aiModel) string {
+	svc = model.service
 	if model.mode == "platform" && svc.testCredits == 0 {
 		return ""
 	}
@@ -154,19 +172,25 @@ func (svc *aiService) settings(r *http.Request, s Scope) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := result{"version": cfg.version, "mode": cfg.mode, "model": cfg.model, "has_key": len(cfg.encrypted) > 0,
-		"host": svc.host, "models": svc.models, "platform": svc.platformKey != "", "byok": svc.cipher != nil,
-		"test_credits": svc.testCredits, "quote": "", "ready": false}
+	options := []result{}
+	for _, key := range []string{"compatible", "openai", "deepseek"} {
+		p := svc.providers[key]
+		options = append(options, result{"id": key, "host": p.host, "models": p.models, "platform": p.platformKey != "", "byok": p.cipher != nil, "test_credits": p.testCredits})
+	}
+	selected := svc.providers[cfg.provider]
+	v := result{"provider": cfg.provider, "providers": options, "version": cfg.version, "mode": cfg.mode, "model": cfg.model, "has_key": len(cfg.encrypted) > 0,
+		"host": selected.host, "models": selected.models, "platform": selected.platformKey != "", "byok": selected.cipher != nil,
+		"test_credits": selected.testCredits, "quote": "", "ready": false}
 	if model, err := svc.resolve(s.Project, cfg); err == nil {
 		v["quote"] = svc.quote(s.Project, model)
 		v["ready"] = true
 	}
-	var id, mode, model, status string
+	var id, mode, model, status, provider string
 	var created time.Time
-	err = svc.db.QueryRowContext(r.Context(), `SELECT request_id,mode,model,status,created_at FROM ai_probes
- WHERE project_id=$1 ORDER BY created_at DESC LIMIT 1`, s.Project).Scan(&id, &mode, &model, &status, &created)
+	err = svc.db.QueryRowContext(r.Context(), `SELECT request_id,mode,model,status,created_at,provider FROM ai_probes
+ WHERE project_id=$1 ORDER BY created_at DESC LIMIT 1`, s.Project).Scan(&id, &mode, &model, &status, &created, &provider)
 	if err == nil {
-		v["last_test"] = result{"request_id": id, "mode": mode, "model": model, "status": status, "created_at": created}
+		v["last_test"] = result{"provider": provider, "request_id": id, "mode": mode, "model": model, "status": status, "created_at": created}
 	} else if err != sql.ErrNoRows {
 		return nil, err
 	}
@@ -178,13 +202,20 @@ func (svc *aiService) save(r *http.Request, s Scope) (any, error) {
 		return nil, problem(403, "Owner access required")
 	}
 	var in struct {
-		Mode, Model, Key string
-		Version          *int
+		Provider, Mode, Model, Key string
+		Version                    *int
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	if in.Version == nil || *in.Version < 0 || in.Mode != "byok" && in.Key != "" || in.Mode != "disabled" && !slices.Contains(svc.models, in.Model) {
+	if in.Provider == "" {
+		in.Provider = "compatible"
+	}
+	selected, ok := svc.providers[in.Provider]
+	if !ok {
+		return nil, problem(400, "Unknown AI provider")
+	}
+	if in.Version == nil || *in.Version < 0 || in.Mode != "byok" && in.Key != "" || in.Mode != "disabled" && !slices.Contains(selected.models, in.Model) {
 		return nil, problem(400, "Invalid AI settings")
 	}
 	ctx := r.Context()
@@ -218,20 +249,20 @@ func (svc *aiService) save(r *http.Request, s Scope) (any, error) {
 			return nil, problem(400, "Invalid AI settings")
 		}
 	case "platform":
-		if svc.platformKey == "" {
+		if selected.platformKey == "" {
 			return nil, problem(503, "Platform AI unavailable")
 		}
 	case "byok":
-		if svc.cipher == nil {
+		if selected.cipher == nil {
 			return nil, problem(503, "BYOK unavailable")
 		}
 		if in.Key != "" {
 			if !aiKeyValid(in.Key) {
 				return nil, problem(400, "Invalid AI key")
 			}
-			encrypted = svc.cipher.Seal(nil, nil, []byte(in.Key), svc.keyScope(project))
+			encrypted = selected.cipher.Seal(nil, nil, []byte(in.Key), selected.keyScope(project))
 		} else {
-			if _, err = svc.cipher.Open(nil, nil, current, svc.keyScope(project)); err != nil {
+			if _, err = selected.cipher.Open(nil, nil, current, selected.keyScope(project)); err != nil {
 				return nil, problem(400, "New AI key required")
 			}
 			encrypted = current
@@ -239,9 +270,9 @@ func (svc *aiService) save(r *http.Request, s Scope) (any, error) {
 	default:
 		return nil, problem(400, "Invalid AI settings")
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO ai_settings(project_id,mode,model,key_cipher,version)
- VALUES($1,$2,$3,$4,$5) ON CONFLICT(project_id) DO UPDATE SET
- mode=EXCLUDED.mode,model=EXCLUDED.model,key_cipher=EXCLUDED.key_cipher,version=EXCLUDED.version`, project, in.Mode, in.Model, encrypted, version+1)
+	_, err = tx.ExecContext(ctx, `INSERT INTO ai_settings(project_id,mode,model,key_cipher,version,provider)
+ VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(project_id) DO UPDATE SET
+ provider=EXCLUDED.provider,mode=EXCLUDED.mode,model=EXCLUDED.model,key_cipher=EXCLUDED.key_cipher,version=EXCLUDED.version`, project, in.Mode, in.Model, encrypted, version+1, in.Provider)
 	if err != nil {
 		return nil, err
 	}
