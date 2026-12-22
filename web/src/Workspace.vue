@@ -9,6 +9,7 @@ import Sessions from './Sessions.vue'
 import Schedule from './Schedule.vue'
 import LoginLog from './LoginLog.vue'
 import Shifts from './Shifts.vue'
+import AISettings from './AISettings.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -126,8 +127,14 @@ onBeforeUnmount(()=>count++)
     <div v-if="owner" class="hrow"><button class="btn primary" :disabled="busy">{{t('保存','Save')}}</button><button class="btn" type="button" @click="reset">{{t('取消修改','Reset')}}</button></div>
    </form>
   </template>
-  <div v-else-if="page==='/ai-agent/employee'" class="editor card stacked"><h3>{{t('AI 员工','AI agents')}}</h3><p class="muted">{{t('模型与计费规则尚未配置，AI 接待已关闭。可配置网站关键词规则，匹配访客消息后执行固定动作。','AI is off until a model and billing policy are configured. Use keyword rules for website messages.')}}</p>
-   <div><button class="btn primary" @click="go('/automation')">{{t('管理自动化','Manage automation')}}</button></div></div>
+  <section v-else-if="page==='/ai-agent/employee'">
+   <div class="card stacked">
+    <h3>{{t('AI 员工','AI agents')}}</h3>
+    <p class="muted">{{t('连接测试只验证模型接口，不会向访客自动回复。','Testing the connection does not enable automatic replies.')}}</p>
+    <div v-if="owner"><button class="btn" @click="go('/automation')">{{t('管理自动化','Manage automation')}}</button></div>
+   </div>
+   <AISettings v-if="owner"/>
+  </section>
   <div v-else class="card stacked editor"><p>{{t('当前页面暂不可用','Page unavailable')}}</p><button class="btn" @click="go('/chat')">{{t('返回聊天','Back to chat')}}</button></div>
  </div>
 </div>
