@@ -7,9 +7,9 @@ export const sections=[
  row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library'),
  row('营销','Marketing','megaphone','/marketing/broadcast','/marketing/broadcast-template'),row('AI 中心','AI center','robot-2','/ai-agent/employee','/automation')]},
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
- row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system')]}
+ row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system','/settings/customer-fields')]}
 ]
-const ownerPages = new Set(['/reports/service-overview','/reports/member-efficiency','/reports/agent-workload','/settings/monitor/online-log','/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
+const ownerPages = new Set(['/settings/customer-fields','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload','/settings/monitor/online-log','/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
 export function allowed(path) {
  return state.project?.role==='owner' || !ownerPages.has(path)
 }
@@ -28,6 +28,7 @@ export function titles(){
  '/reports/service-overview':t('服务概览','Service overview'),
  '/reports/member-efficiency':t('成员效率','Member efficiency'),
  '/reports/agent-workload':t('客服工作量','Agent workload'),
+ '/settings/customer-fields':t('客户字段','Customer fields'),
  '/knowledge/library':t('话术库','Saved replies'),
  '/channels/overview':t('连接渠道','Connect channels'),'/channels/plugin':t('网站客服','Website chat'),'/channels/proxy_manage':t('代理管理','Proxies'),
  '/customer/list':t('客户列表','Customers'),'/customer/orders':t('订单管理','Orders'),'/customer/tickets':t('工单管理','Tickets'),'/customer/sessions':t('会话列表','Conversations'),

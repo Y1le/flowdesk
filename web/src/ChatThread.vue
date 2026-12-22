@@ -1,4 +1,5 @@
 <script setup>
+import ContactFields from './ContactFields.vue'
 import { computed, ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { state, t, projectApi, toast, formatTime, go } from './client.js'
 import { chatError, clientID, isSendKey, messageText, statusName } from './chatCommon.js'
@@ -287,6 +288,7 @@ onBeforeUnmount(() => {
         <dt>{{ t('备注','Notes') }}</dt><dd>{{ item.note || '—' }}</dd>
       </dl>
       <button class="btn" @click="editContact">{{ t('编辑资料','Edit profile') }}</button>
+      <ContactFields :key="item.contact_id" :contact-id="item.contact_id" />
     </aside>
 
     <ChatDialog v-if="dialog==='replies'" :title="t('插入话术','Insert saved reply')" @dismiss="dialog=''">
