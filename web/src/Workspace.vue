@@ -13,6 +13,7 @@ import AISettings from './AISettings.vue'
 import OnlineLog from './OnlineLog.vue'
 import ServiceReports from './ServiceReports.vue'
 import CustomerFields from './CustomerFields.vue'
+import Knowledge from './Knowledge.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -101,6 +102,7 @@ onBeforeUnmount(()=>count++)
   <OnlineLog v-else-if="page==='/settings/monitor/online-log'"/>
   <ServiceReports v-else-if="['/reports/service-overview','/reports/member-efficiency','/reports/agent-workload'].includes(page)"/>
   <CustomerFields v-else-if="['/settings/customer-fields'].includes(page)"/>
+  <Knowledge v-else-if="['/ai-agent/knowledge','/ai-agent/questions'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">
