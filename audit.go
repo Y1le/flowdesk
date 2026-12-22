@@ -19,6 +19,16 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"digest.created":             {"service", "生成经营报告", "Report generated"},
+	"digest.updated":             {"service", "编辑报告总结", "Report notes edited"},
+	"digest.schedule":            {"service", "修改周报计划", "Weekly report schedule changed"},
+	"message_template.created":   {"marketing", "创建消息模板", "Message template created"},
+	"message_template.updated":   {"marketing", "更新消息模板", "Message template updated"},
+	"message_template.deleted":   {"marketing", "删除消息模板", "Message template deleted"},
+	"analysis.annotated":         {"service", "标注会话分析", "Session annotated"},
+	"analysis.category":          {"service", "管理会话分类", "Session category changed"},
+	"busy.start":                 {"team", "开始忙碌", "Busy period started"},
+	"busy.end":                   {"team", "结束忙碌", "Busy period ended"},
 	"material.upload":            {"ai", "上传素材", "Material uploaded"},
 	"material.update":            {"ai", "编辑素材", "Material updated"},
 	"material.sync":              {"ai", "素材同步到知识库", "Material published to knowledge base"},
