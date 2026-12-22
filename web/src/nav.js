@@ -7,9 +7,9 @@ export const sections=[
  row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library','/customer/session-qc','/customer/session-qc/report'),
  row('营销','Marketing','megaphone','/marketing/broadcast','/marketing/broadcast-template','/settings/team/lifecycle'),row('AI 中心','AI center','robot-2','/ai-agent/employee','/ai-agent/knowledge','/ai-agent/debug','/ai-agent/questions','/automation')]},
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
- row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload','/reports/customer-analysis','/reports/tag'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system','/settings/customer-fields')]}
+ row('报告','Reports','bar-chart-box','/reports/overview','/reports/service-overview','/reports/dashboard','/reports/channel','/reports/member-efficiency','/reports/agent-workload','/reports/customer-analysis','/reports/tag'),row('团队','Team','group','/settings/team/members','/settings/schedule','/settings/shift-manage','/settings/monitor/login-log','/settings/monitor/online-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system','/settings/customer-fields')]}
 ]
-const ownerPages = new Set(['/ai-agent/debug','/reports/customer-analysis','/reports/tag','/settings/customer-fields','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload','/settings/monitor/online-log','/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
+const ownerPages = new Set(['/reports/dashboard','/reports/channel','/ai-agent/debug','/reports/customer-analysis','/reports/tag','/settings/customer-fields','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload','/settings/monitor/online-log','/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
 export function allowed(path) {
  return state.project?.role==='owner' || !ownerPages.has(path)
 }
@@ -45,6 +45,8 @@ export function titles(){
  '/ai-agent/debug':t('调试台','Debug console'),
  '/customer/session-qc':t('会话质检','Quality review'),
  '/customer/session-qc/report':t('质检报表','Quality reports'),
+ '/reports/dashboard':t('数据看板','Dashboard'),
+ '/reports/channel':t('渠道分析','Channel analysis'),
  '/knowledge/library':t('话术库','Saved replies'),
  '/channels/overview':t('连接渠道','Connect channels'),'/channels/plugin':t('网站客服','Website chat'),'/channels/proxy_manage':t('代理管理','Proxies'),
  '/customer/list':t('客户列表','Customers'),'/customer/orders':t('订单管理','Orders'),'/customer/tickets':t('工单管理','Tickets'),'/customer/sessions':t('会话列表','Conversations'),
