@@ -1,0 +1,21 @@
+.env
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+.npmrc
+/.local/
+*.log
+*.exe
+/web/dist/
+/web/node_modules/
+*.local
+.DS_Store
+
+# Private acceptance records and product planning
+/docs/design-qa.md
+/docs/progress.md

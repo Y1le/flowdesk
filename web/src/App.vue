@@ -1,0 +1,156 @@
+<script setup>
+import {computed,ref,watch,onMounted,onUnmounted,nextTick} from 'vue'
+import {api,projectApi,state,loadMe,t,toast,lang,go,failure} from './client'
+import Chat from './Chat.vue'
+import Widget from './Widget.vue'
+import Billing from './Billing.vue'
+import Access from './Access.vue'
+import Workspace from './Workspace.vue'
+import Channels from './Channels.vue'
+import Replies from './Replies.vue'
+import Service from './Service.vue'
+import Automation from './Automation.vue'
+import Campaigns from './Campaigns.vue'
+import {sections,titles} from './nav'
+const widget=location.pathname.match(/^\/widget\/([a-f0-9]{32})\/?$/)?.[1]
+const compact=ref(!widget&&localStorage.getItem('flow.compact')==='yes'),mobile=ref(false),panel=ref(''),search=ref(''),input=ref(),name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([])
+const key=computed(()=>state.project?.id)
+const moduleName=computed(()=>sections.flatMap(s=>s.items).find(i=>i.paths.includes(state.route))?.path)
+const title=computed(()=>titles()[state.route]||t('工作台','Workspace'))
+const shown=computed(()=>{const excluded=state.excluded||[];return sections.map(g=>({...g,items:g.items.filter(i=>!excluded.includes(i.path))}))})
+watch(()=>state.user?.id,id=>{state.excluded=id?JSON.parse(localStorage.getItem('flow.exclude.'+id)||'[]'):[]})
+const path=computed(()=>state.route)
+const initial=computed(()=>state.user?.name?.slice(0,1)?.toUpperCase())
+const owner=computed(()=>state.project?.role==='owner')
+const searchMatches=computed(()=>Object.entries(titles()).filter(([url,n])=>n.toLowerCase().includes(search.value.toLowerCase())))
+const contacts=computed(()=>recent.value.filter(c=>c.name.toLowerCase().includes(search.value.toLowerCase())))
+function navigate(url){panel.value='';mobile.value=false;go(url)}
+function open(p){panel.value=panel.value===p?'':p;mobile.value=false;search.value='';invite.value='';name.value='';timezone.value=state.project?.timezone||'Asia/Shanghai';if(p==='search')nextTick(()=>input.value?.focus())}
+function toggle(){if(matchMedia('(max-width:800px)').matches)mobile.value=!mobile.value;else{compact.value=!compact.value;localStorage.setItem('flow.compact',compact.value?'yes':'no')}}
+function action(e){if(e.key==='Escape'){mobile.value=false;panel.value=''}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&state.project){e.preventDefault();open('search')}}
+async function init(){try{error.value=false;await loadMe()}catch{error.value=true}}
+async function logout(){try{await api('/api/auth/logout','POST',{});panel.value='';await init();go('/chat')}catch(e){failure(e)}}
+async function select(id){try{await loadMe(id);panel.value='';navigate('/chat')}catch(e){failure(e)}}
+async function add(join=false){
+ busy.value=true
+ try{
+  const p=join?await api('/api/invites/accept','POST',{token:invite.value.trim()}):await api('/api/projects','POST',{tenant_id:state.project.tenant_id,name:name.value,timezone:timezone.value})
+  await select(p.id)
+ }catch(e){failure(e)}finally{busy.value=false}
+}
+let socket,timeout,poll,refreshNo=0
+async function sync(){
+ const seq=++refreshNo,id=key.value
+ if(!id)return
+ try{
+  const [items,credits]=await Promise.all([projectApi('/conversations'),projectApi('/billing')])
+  if(seq===refreshNo&&id===key.value){state.balance=credits.balance;recent.value=items}
+ }catch(e){if(e.status===401||e.status===403)recent.value=[]}
+}
+function disconnect(){clearTimeout(timeout);if(socket){socket.onclose=null;socket.close();socket=null}}
+function connect(id){
+ if(!id||key.value!==id)return
+ socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/projects/'+id+'/events')
+ socket.onopen=()=>{if(id===key.value){state.synced=true;state.version++;sync()}}
+ socket.onmessage=()=>{if(id===key.value){state.version++;sync()}}
+ socket.onclose=()=>{if(id===key.value){state.synced=false;timeout=setTimeout(()=>connect(id),2600)}}
+}
+watch(key,id=>{disconnect();recent.value=[];panel.value='';mobile.value=false;sync();connect(id)})
+watch(path,()=>{panel.value='';mobile.value=false})
+watch(()=>[state.lang,title.value],()=>{document.documentElement.lang=t('zh-CN','en');document.title=title.value+' · FlowDesk'},{immediate:true})
+onMounted(()=>{
+ if(!widget){init();window.addEventListener('keydown',action);poll=setInterval(()=>{if(!document.hidden&&state.user)loadMe().then(sync).catch(()=>{})},30000)}
+})
+onUnmounted(()=>{disconnect();clearInterval(poll);window.removeEventListener('keydown',action)})
+const unread=computed(()=>recent.value.filter(c=>c.unread&&!c.muted&&!c.archived))
+function see(c){state.selected=c.id;navigate('/chat')}
+async function copyID(){try{await navigator.clipboard.writeText(key.value);toast(t('已复制项目编号','Project ID copied'))}catch{toast(key.value)}}
+const zones=Intl.supportedValuesOf('timeZone')
+</script>
+
+<template>
+ <Widget v-if="widget" :widget-key="widget"/>
+ <div v-else-if="error" class="center-screen"><button class="btn" @click="init">{{t('连接失败，重新连接','Offline · Retry')}}</button></div>
+ <div v-else-if="state.busy" class="center-screen"><img src="/brand.svg" width="56"></div>
+ <Access v-else-if="!state.user" />
+ <div v-else-if="!state.project" class="center-screen"><p>{{t('你已无可用项目','No available project')}}</p><button class="btn" @click="logout">{{t('退出','Sign out')}}</button></div>
+ <div v-else class="shell" :class="{compact,mobile}">
+  <header class="bar">
+   <button class="brand" @click="navigate('/home')"><img src="/brand.svg" alt=""><span>Flow<b>Desk</b></span></button>
+   <button class="baricon" :aria-label="t('折叠菜单','Toggle menu')" @click="toggle"><i :class="compact?'ri-menu-unfold-line':'ri-menu-fold-line'"></i></button>
+   <strong class="crumb">{{title}}</strong>
+   <div class="grow"></div>
+   <button class="finder" @click="open('search')"><i class="ri-search-line"></i><span>{{t('搜索','Search')}}</span><kbd>Ctrl+K</kbd></button>
+   <button class="language" @click="lang" :title="t('切换英文','Switch to Chinese')"><i class="ri-translate-2"></i> {{ t('English','中文') }}</button>
+   <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length" class="dot"></small></button>
+   <button class="profile-btn" @click="open('account')"><span class="avatar">{{initial}}<small :class="['dot',state.synced?'online':'']"></small></span>
+    <span class="details">{{state.user.name}}<small>{{owner?t('超级管理员','Project owner'):t('客服','Agent')}}</small></span><i class="ri-arrow-down-s-line"></i>
+   </button>
+  </header>
+  <div class="shell-body">
+   <div v-if="mobile" class="shade" @click="mobile=false"></div>
+   <aside class="rail">
+    <nav>
+     <div v-for="group in shown" :key="group.zh">
+      <small>{{t(group.zh,group.en)}}</small>
+      <button v-for="item in group.items" :key="item.path" :title="t(item.zh,item.en)" :class="{here:moduleName===item.path}" @click="navigate(item.path)">
+       <i :class="'ri-'+item.icon+'-line'"></i><span>{{t(item.zh,item.en)}}</span>
+       <em v-if="item.path==='/channels/overview'">{{t('免费','Free')}}</em>
+       <em v-if="item.path==='/chat'&&unread.length">{{unread.length}}</em>
+       <i v-if="item.paths.length>1" class="ri-arrow-right-s-line arrow"></i>
+      </button>
+     </div>
+    </nav>
+    <button class="customize" @click="navigate('/menu-customization')"><i class="ri-settings-3-line"></i><span>{{t('菜单管理','Customize menu')}}</span></button>
+    <div class="project-box">
+     <div class="pj-row"><button @click="open('projects')" class="pj-name"><i class="ri-stack-line"></i><span>{{t('项目','Project')}} &nbsp;{{state.project.name}}</span></button><button @click="copyID" :title="t('复制项目编号','Copy project ID')"><i class="ri-file-copy-line"></i></button><button @click="open('projects')" :title="t('切换项目','Switch project')"><i class="ri-arrow-up-s-line"></i></button></div>
+     <button class="free-row" @click="navigate('/settings/team/subscription')"><small>{{t('基础功能','Base features')}}</small><span>{{t('免费版','Free')}}</span>{{t('无限期','Unlimited')}}<i class="ri-arrow-right-s-line"></i></button>
+     <button class="balance" @click="navigate('/settings/team/subscription')">{{t('项目积分','Credits')}} <b>{{state.balance}}</b></button>
+     <button class="mini" @click="toggle"><i class="ri-arrow-left-right-line"></i>{{t('切换简洁版','Compact view')}}</button>
+    </div>
+   </aside>
+   <main class="stage" :key="key">
+    <Chat v-if="path==='/chat'"/>
+    <Billing v-else-if="path==='/settings/team/subscription'"/>
+    <Channels v-else-if="moduleName==='/channels/overview'"/>
+    <Service v-else-if="path==='/customer/orders'||path==='/customer/tickets'" :key="path"/>
+    <Automation v-else-if="path==='/automation'"/>
+    <Campaigns v-else-if="path==='/marketing/broadcast'"/>
+    <Replies v-else-if="path==='/knowledge/library'"/>
+    <Workspace v-else @panel="open" @refresh="sync"/>
+   </main>
+  </div>
+  <div v-if="panel" class="shade modal" @click.self="panel=''">
+   <section class="sheet" role="dialog" aria-modal="true">
+    <button class="close-panel" @click="panel=''" :aria-label="t('关闭','Close')"><i class="ri-close-line"></i></button>
+    <template v-if="panel==='account'">
+     <h3>{{state.user.name}}</h3><p class="muted">{{state.user.sandbox?t('本机体验项目','Local sandbox'):state.user.email}}</p>
+     <button class="pick" @click="open('projects')"><i class="ri-stack-line"></i>{{state.project.name}} · {{t('切换项目','Switch projects')}}</button>
+     <button class="pick" @click="navigate('/settings/team/system')"><i class="ri-settings-3-line"></i>{{t('系统设置','Settings')}}</button>
+     <button class="pick" @click="logout"><i class="ri-logout-box-line"></i>{{t('退出登录','Sign out')}}</button>
+    </template>
+    <template v-else-if="panel==='projects'">
+     <h3>{{t('切换项目','Switch project')}}</h3>
+     <button v-for="p in state.projects" :key="p.id" class="pick" @click="select(p.id)"><i :class="key===p.id?'ri-checkbox-circle-fill blue':'ri-stack-line'"></i>{{p.name}}<small>{{p.timezone}}</small></button>
+     <div class="hrow" style="margin-top:16px"><button v-if="owner" class="btn primary" @click="open('new')">+ {{t('新建项目','New project')}}</button><button class="btn" @click="open('join')">{{t('使用邀请码','Join with code')}}</button></div>
+    </template>
+    <form v-else-if="panel==='new'||panel==='join'" class="stacked" @submit.prevent="add(panel==='join')">
+     <h3>{{panel==='new'?t('新建独立项目','Create project'):t('加入项目','Join a project')}}</h3>
+     <template v-if="panel==='new'"><p class="muted">{{t('基础功能免费。新项目有独立的客户、账本和积分余额。','Base features are free. Customers and credits stay separate.')}}</p><label>{{t('项目名称','Project name')}}<input class="field" required v-model.trim="name" maxlength="64"></label><label>{{t('时区','Time zone')}}<select class="field" v-model="timezone"><option>UTC</option><option v-for="z of zones" :key="z">{{z}}</option></select></label></template>
+     <label v-else>{{t('一次性邀请码','Single-use invite code')}}<input class="field" v-model.trim="invite" required></label>
+     <button class="btn primary" :disabled="busy">{{t('确认','Confirm')}}</button>
+    </form>
+    <template v-else-if="panel==='search'">
+     <h3>{{t('搜索当前项目','Search project')}}</h3><input v-model="search" :placeholder="t('搜索菜单或联系人','Pages or contacts')" ref="input" class="field wide">
+     <button class="pick" v-for="c in contacts.slice(0,6)" :key="c.id" @click="see(c)"><i class="ri-user-line"></i>{{c.name}}</button>
+     <button class="pick" v-for="[url,n] of searchMatches" :key="url" @click="navigate(url)"><i class="ri-arrow-right-up-line"></i>{{n}}</button>
+     <p v-if="!contacts.length&&!searchMatches.length" class="muted">{{t('没有匹配结果','No results')}}</p>
+    </template>
+    <template v-else><h3>{{t('未读会话','Unread chats')}}</h3><p v-if="!unread.length" class="muted">{{t('暂无新消息','No new messages')}}</p>
+     <button class="pick" v-for="c in unread" :key="c.id" @click="see(c)">{{c.name}}<small>{{c.unread}}</small></button>
+    </template>
+   </section>
+  </div>
+ </div>
+ <div v-if="state.message" role="status" class="toast">{{state.message}}</div>
+</template>

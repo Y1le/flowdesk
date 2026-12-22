@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+
+// Exercise template bindings, including routes that only appear after navigation.
+// Browser acceptance still checks interactions and real requests.
+globalThis.location = new URL('http://127.0.0.1:8317/chat')
+globalThis.window = {addEventListener() {}, removeEventListener() {}}
+globalThis.document = {documentElement: {}, hidden: false}
+Object.defineProperty(globalThis,'localStorage',{value:{getItem(){return null},setItem(){}}, configurable:true})
+globalThis.fetch = async () => ({ok:true, json:async()=>[]})
+const server = await createServer({
+  server:{middlewareMode:true,hmr:false},appType:'custom',
+  optimizeDeps:{noDiscovery:true,include:[]}
+})
+try {
+  const {state} = await server.ssrLoadModule('/src/client.js')
+  const {titles} = await server.ssrLoadModule('/src/nav.js')
+  const {default:App} = await server.ssrLoadModule('/src/App.vue')
+  const {official,hosted} = await server.ssrLoadModule('/src/channels.js')
+  assert.deepEqual([official.length,hosted.length],[13,20])
+  Object.assign(state,{
+    busy:false, user:{id:'staff',name:'Local QA'},
+    project:{id:'test',name:'Example',timezone:'America/New_York',role:'owner',widget_enabled:true,widget_key:'a'.repeat(32)}
+  })
+  let count=0
+  for (const lang of ['zh','en']) {
+    state.lang=lang
+    for (const path of ['/channels/plugin',...Object.keys(titles()).filter(p=>p!=='/channels/plugin')]) {
+      state.route=path
+      const app=createSSRApp(App)
+      const html=await renderToString(app)
+      const body=html.match(/<main[^>]*>([\s\S]+)<\/main>/)?.[1] || ''
+      assert(body.length>60,path+' empty')
+      assert.doesNotMatch(body,/Page unavailable|当前页面暂不可用/,path)
+      if (path==='/channels/plugin') {
+        assert(body.includes('http://127.0.0.1:8317/embed.js'))
+        assert(body.includes('/widget/'+state.project.widget_key+'?lang='+lang))
+        assert(body.includes(lang==='zh'?'当前地址仅限本机测试':'This address is local'))
+      }
+      count++
+    }
+  }
+  console.log(count+' bilingual route renders passed')
+} finally {
+  await server.close()
+}
