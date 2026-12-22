@@ -175,4 +175,11 @@ func TestQualityWorkflow(t *testing.T) {
 	call(admin, "/labels", `{"name":"Accuracy","version":1,"enabled":false}`, 200)
 	call(admin, "/labels", `{"name":"Accuracy","version":1,"enabled":true}`, 409)
 	call(admin, "/other", strings.Replace(score, "out", "x", 1), 400)
+	call(admin, "/other", `{"action":"score","version":0,"result":"pass","score":79,"evidence_id":"x","reason":"Missing steps"}`, 200)
+	call(admin, "/other", `{"action":"review","version":1,"score":80,"evidence_id":"x","reason":"Reviewed"}`, 200)
+	var outcomes string
+	chatMust(t, a.db.QueryRow(`SELECT string_agg(result,',' ORDER BY version) FROM quality_events WHERE project_id=$1 AND session_id='other'`, owner.Project).Scan(&outcomes))
+	if outcomes != "fail,pass" {
+		t.Fatalf("expected threshold at 80 on score and review, got %s", outcomes)
+	}
 }

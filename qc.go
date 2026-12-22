@@ -172,7 +172,7 @@ func writeQuality(r *http.Request, tx *sql.Tx, s Scope, v qualityEvent) error {
 		if s.Role != "owner" {
 			return problem(403, "Owner access required")
 		}
-		if v.Score == nil || *v.Score < 0 || *v.Score > 100 || len(v.Labels) > 20 || (v.Result != "pass" && v.Result != "fail") {
+		if v.Score == nil || *v.Score < 0 || *v.Score > 100 || len(v.Labels) > 20 {
 			return problem(400, "Invalid score or labels")
 		}
 	case "dispute":
@@ -214,6 +214,10 @@ func writeQuality(r *http.Request, tx *sql.Tx, s Scope, v qualityEvent) error {
 		v.Result = priorResult
 	} else {
 		score = *v.Score
+		v.Result = "fail"
+		if score >= 80 {
+			v.Result = "pass"
+		}
 		clean := []string{}
 		seen := map[string]bool{}
 		for _, label := range v.Labels {

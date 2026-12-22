@@ -25,7 +25,7 @@ const actions=computed(()=>{
  return options
 })
 const selected=computed(()=>detail.value?.messages.find(m=>m.id===evidence.value))
-const outcome=ref(''),managing=ref(false),newLabel=ref(''),labelIssue=ref('')
+const managing=ref(false),newLabel=ref(''),labelIssue=ref('')
 const outcomes=computed(()=>({pass:t('通过','Pass'),fail:t('不通过','Fail'),pending:t('未检','Not scored')}))
 const rate=row=>row.scored?(100*row.passed/row.scored).toFixed(1)+'%':'—'
 async function changeLabel(row){
@@ -76,7 +76,6 @@ function close(){
  inspecting++;detail.value=null;issue.value='';action.value='';conflict.value=false
 }
 function prepare(kind){
- outcome.value=last.value?.result||''
  action.value=kind;reason.value='';score.value=last.value?.score??''
  labels.value=last.value?.labels.join(', ')||''
  evidence.value=last.value?.evidence_id||''
@@ -99,7 +98,6 @@ async function submit(){
  const body={version:last.value?.version||0,action:action.value,reason:reason.value.trim(),evidence_id:evidence.value}
  if(body.action!=='dispute'){
   body.score=score.value
-  body.result=outcome.value
   body.labels=labels.value.split(/[,，]/).map(x=>x.trim()).filter(Boolean)
  }
  busy.value=true;issue.value=''
@@ -270,9 +268,7 @@ onBeforeUnmount(()=>{serial++;inspecting++})
         <option v-for="a in actions" :key="a" :value="a">{{verbs[a]}}</option>
        </select>
        <template v-if="action!=='dispute'">
-        <label>{{t('质检结果','Result')}}<select class="field" required v-model="outcome">
-         <option value="" disabled>{{t('请选择','Choose')}}</option><option value="pass">{{outcomes.pass}}</option><option value="fail">{{outcomes.fail}}</option>
-        </select></label>
+        <p class="muted" role="status">{{t('80 分及以上通过','A score of 80 or more passes')}} · {{score===''?'—':score>=80?outcomes.pass:outcomes.fail}}</p>
         <label>{{t('内部评分（0 至 100）','Internal score (0 to 100)')}}<input required class="field" type="number" min="0" max="100" step="1" v-model.number="score"></label>
         <label>{{t('人工标签（逗号分隔）','Manual labels (comma-separated)')}}<input class="field" v-model="labels" maxlength="660"></label>
         <div><button type="button" class="btn" v-for="v in data?.catalog.filter(v=>v.enabled)" :key="v.name" @click="addLabel(v.name)">+ {{v.name}}</button></div>
