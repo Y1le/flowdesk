@@ -46,8 +46,10 @@ try {
   state.route='/menu-customization'
   const restricted=await renderToString(createSSRApp(App))
   assert(!restricted.includes('Marketing') && !restricted.includes('Audit log') && !restricted.includes('Automation'))
-  state.route='/automation'
-  assert.match(await renderToString(createSSRApp(App)),/Project owners only/)
+  for (const path of ['/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
+    state.route=path
+    assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
+  }
   console.log(count+' bilingual route renders passed')
 } finally {
   await server.close()

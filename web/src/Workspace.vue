@@ -11,6 +11,7 @@ import LoginLog from './LoginLog.vue'
 import Shifts from './Shifts.vue'
 import AISettings from './AISettings.vue'
 import OnlineLog from './OnlineLog.vue'
+import ServiceReports from './ServiceReports.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -97,6 +98,7 @@ onBeforeUnmount(()=>count++)
   <LoginLog v-else-if="page==='/settings/monitor/login-log'"/>
   <Shifts :key="page" v-else-if="['/settings/schedule','/settings/shift-manage'].includes(page)"/>
   <OnlineLog v-else-if="page==='/settings/monitor/online-log'"/>
+  <ServiceReports v-else-if="['/reports/service-overview','/reports/member-efficiency','/reports/agent-workload'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">
