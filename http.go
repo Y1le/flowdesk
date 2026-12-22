@@ -103,6 +103,7 @@ func (a *App) handler(static http.Handler) http.Handler {
 	a.automationRoutes(m)
 	a.campaignRoutes(m)
 	a.operations(m)
+	a.efficiencyRoutes(m)
 	a.digestRoutes(m)
 	a.sessionAnalysisRoutes(m)
 	a.messageTemplateRoutes(m)
