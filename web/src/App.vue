@@ -10,6 +10,7 @@ import Channels from './Channels.vue'
 import Replies from './Replies.vue'
 import Service from './Service.vue'
 import Automation from './Automation.vue'
+import BroadcastTemplates from './BroadcastTemplates.vue'
 import Campaigns from './Campaigns.vue'
 import MenuEditor from './MenuEditor.vue'
 import {navigation,readMenu,defaultMenu} from './menu'
@@ -122,6 +123,7 @@ const zones=Intl.supportedValuesOf('timeZone')
     <Channels v-else-if="moduleName==='/channels/overview'"/>
     <Service v-else-if="path==='/customer/orders'||path==='/customer/tickets'" :key="path"/>
     <Automation v-else-if="path==='/automation'"/>
+    <BroadcastTemplates v-else-if="path==='/marketing/broadcast-template'"/>
     <Campaigns v-else-if="path==='/marketing/broadcast'"/>
     <Replies v-else-if="path==='/knowledge/library'"/>
     <Workspace v-else @panel="open" @refresh="sync"/>

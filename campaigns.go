@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -18,13 +19,21 @@ func (a *App) campaignRoutes(m *http.ServeMux) {
 	a.project(m, "DELETE "+root+"/{id}", a.writeDraft)
 }
 
-type campaignInput struct {
-	Request string `json:"request_id,omitempty"`
+type campaignVariant struct {
+	ID      string `json:"id"`
+	Version int    `json:"version"`
 	Title   string `json:"title"`
 	Body    string `json:"body"`
-	Tag     string `json:"tag"`
-	Planned string `json:"planned_local"`
-	Version int    `json:"version"`
+}
+
+type campaignInput struct {
+	Variants []campaignVariant `json:"variants"`
+	Request  string            `json:"request_id,omitempty"`
+	Title    string            `json:"title"`
+	Body     string            `json:"body"`
+	Tag      string            `json:"tag"`
+	Planned  string            `json:"planned_local"`
+	Version  int               `json:"version"`
 }
 
 type campaignDraft struct {
@@ -82,7 +91,7 @@ func (a *App) listDrafts(r *http.Request, s Scope) (any, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT d.id,d.title,d.body,d.tag,d.planned_at,d.version,d.updated_at,u.name
+	rows, err = tx.QueryContext(ctx, `SELECT d.id,d.title,d.body,d.tag,d.planned_at,d.version,d.updated_at,u.name,d.variants
       FROM campaign_drafts d JOIN users u ON u.id=d.created_by WHERE d.project_id=$1 ORDER BY d.updated_at DESC,d.id`, s.Project)
 	if err != nil {
 		return nil, err
@@ -92,7 +101,11 @@ func (a *App) listDrafts(r *http.Request, s Scope) (any, error) {
 	for rows.Next() {
 		var v campaignDraft
 		var planned sql.NullTime
-		if err = rows.Scan(&v.ID, &v.Title, &v.Body, &v.Tag, &planned, &v.Version, &v.Updated, &v.Author); err != nil {
+		var raw []byte
+		if err = rows.Scan(&v.ID, &v.Title, &v.Body, &v.Tag, &planned, &v.Version, &v.Updated, &v.Author, &raw); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(raw, &v.Variants); err != nil {
 			return nil, err
 		}
 		if planned.Valid {
@@ -127,7 +140,7 @@ func (a *App) writeDraft(r *http.Request, s Scope) (any, error) {
 		v.Title = strings.TrimSpace(v.Title)
 		v.Body = strings.TrimSpace(v.Body)
 		v.Tag = strings.TrimSpace(v.Tag)
-		if v.Title == "" || v.Body == "" || utf8.RuneCountInString(v.Title) > 120 || utf8.RuneCountInString(v.Body) > 5000 ||
+		if v.Title == "" || (v.Body == "" && len(v.Variants) == 0) || utf8.RuneCountInString(v.Title) > 120 || utf8.RuneCountInString(v.Body) > 5000 ||
 			len(v.Tag) > 500 || (id == "" && (strings.TrimSpace(v.Request) == "" || len(v.Request) > 128)) || (id != "" && v.Version <= 0) {
 			return nil, problem(400, "Invalid draft")
 		}
@@ -159,18 +172,43 @@ func (a *App) writeDraft(r *http.Request, s Scope) (any, error) {
 			return nil, problem(409, "Tag no longer exists")
 		}
 	}
+	if v.Variants == nil {
+		v.Variants = []campaignVariant{}
+	}
+	seen := map[string]bool{}
+	for i := range v.Variants {
+		choice := &v.Variants[i]
+		if seen[choice.ID] || choice.ID == "" {
+			return nil, problem(400, "Duplicate or empty template")
+		}
+		seen[choice.ID] = true
+		err = tx.QueryRowContext(ctx, `SELECT title,body FROM broadcast_templates WHERE project_id=$1 AND id=$2 AND version=$3 AND deleted_at IS NULL AND NOT disabled FOR SHARE`, s.Project, choice.ID, choice.Version).Scan(&choice.Title, &choice.Body)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, problem(409, "Template changed")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(v.Variants) > 0 {
+		v.Body = v.Variants[0].Body
+	}
+	raw, err := json.Marshal(v.Variants)
+	if err != nil {
+		return nil, err
+	}
 	var action string
 	if id == "" {
 		action = "draft.created"
 		id = newID()
-		err = tx.QueryRowContext(ctx, `INSERT INTO campaign_drafts(project_id,id,request_id,created_by,title,body,tag,planned_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(project_id,created_by,request_id) DO NOTHING RETURNING id`,
-			s.Project, id, v.Request, s.User, v.Title, v.Body, v.Tag, planned).Scan(&id)
+		err = tx.QueryRowContext(ctx, `INSERT INTO campaign_drafts(project_id,id,request_id,created_by,title,body,tag,planned_at,variants)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(project_id,created_by,request_id) DO NOTHING RETURNING id`,
+			s.Project, id, v.Request, s.User, v.Title, v.Body, v.Tag, planned, string(raw)).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			var match bool
-			err = tx.QueryRowContext(ctx, `SELECT id,title=$4 AND body=$5 AND tag=$6 AND planned_at IS NOT DISTINCT FROM $7
+			err = tx.QueryRowContext(ctx, `SELECT id,title=$4 AND body=$5 AND tag=$6 AND planned_at IS NOT DISTINCT FROM $7 AND variants=$8::jsonb
         FROM campaign_drafts WHERE project_id=$1 AND created_by=$2 AND request_id=$3`,
-				s.Project, s.User, v.Request, v.Title, v.Body, v.Tag, planned).Scan(&id, &match)
+				s.Project, s.User, v.Request, v.Title, v.Body, v.Tag, planned, string(raw)).Scan(&id, &match)
 			if err != nil {
 				return nil, err
 			}
@@ -189,8 +227,8 @@ func (a *App) writeDraft(r *http.Request, s Scope) (any, error) {
 			res, err = tx.ExecContext(ctx, `DELETE FROM campaign_drafts WHERE project_id=$1 AND id=$2 AND version=$3`, s.Project, id, v.Version)
 		} else {
 			action = "draft.updated"
-			res, err = tx.ExecContext(ctx, `UPDATE campaign_drafts SET title=$4,body=$5,tag=$6,planned_at=$7,
-           version=version+1,updated_at=clock_timestamp() WHERE project_id=$1 AND id=$2 AND version=$3`, s.Project, id, v.Version, v.Title, v.Body, v.Tag, planned)
+			res, err = tx.ExecContext(ctx, `UPDATE campaign_drafts SET title=$4,body=$5,tag=$6,planned_at=$7,variants=$8,
+           version=version+1,updated_at=clock_timestamp() WHERE project_id=$1 AND id=$2 AND version=$3`, s.Project, id, v.Version, v.Title, v.Body, v.Tag, planned, string(raw))
 		}
 		if err != nil {
 			return nil, err
