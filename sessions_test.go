@@ -60,6 +60,14 @@ func TestReceptionHistory(t *testing.T) {
 		t.Fatal("unassigned list")
 	}
 	sid := first[0].ID
+	if len(list("?status=active")) != 1 || len(list("?status=history")) != 0 {
+		t.Fatal("new queue item must be active")
+	}
+	chatDo(t, a, s, id, "archive", testChatRows(t, a, s)[0].Version)
+	if len(list("?status=active")) != 0 || len(list("?status=history")) != 1 || len(list("?status=unassigned")) != 1 {
+		t.Fatal("an archived queue item belongs to history")
+	}
+	chatDo(t, a, s, id, "unarchive", testChatRows(t, a, s)[0].Version)
 	_, err = a.staffPost(chatReq(id, "", "", `{"client_id":"reply","kind":"outgoing","body":"Reply A"}`), s)
 	chatMust(t, err)
 	_, err = a.staffPost(chatReq(id, "", "", `{"client_id":"secret","kind":"note","body":"INTERNAL"}`), s)
@@ -87,6 +95,10 @@ func TestReceptionHistory(t *testing.T) {
 	rating := fmt.Sprintf(`{"id":%q,"rating":4,"feedback":"Helpful"}`, sid)
 	request("POST", widget, visitor, rating, 404)
 	chatDo(t, a, s, id, "close", testChatRows(t, a, s)[0].Version)
+	chatDo(t, a, s, id, "archive", testChatRows(t, a, s)[0].Version)
+	if len(list("?status=active")) != 0 || len(list("?status=history")) != 0 || len(list("?status=closed")) != 1 {
+		t.Fatal("closed takes precedence over archive")
+	}
 	if !strings.Contains(request("GET", widget, visitor, "", 200), sid) {
 		t.Fatal("missing evaluation opportunity")
 	}

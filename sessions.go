@@ -90,9 +90,9 @@ func (a *App) receptions(r *http.Request, s Scope) (any, error) {
       ss.labels_version AS version,ss.rating,ss.feedback,ss.session_note AS note,
       d.tags AS contact_tags, receipt.received_at,
       CASE WHEN ss.closed_at IS NOT NULL THEN 'closed'
-           WHEN c.status='open' AND c.archived THEN 'history'
-           WHEN c.status='open' THEN 'active'
-           ELSE c.status END AS status
+           WHEN c.archived THEN 'history'
+           ELSE 'active' END AS status,
+      CASE WHEN ss.closed_at IS NULL THEN c.status END AS assignment
     FROM chat_sessions ss
     JOIN members mem ON mem.project_id=ss.project_id AND mem.user_id=$2
     JOIN projects p ON p.id=ss.project_id
@@ -117,7 +117,7 @@ func (a *App) receptions(r *http.Request, s Scope) (any, error) {
       AND ($12='' OR receipt.received_at >= (nullif($12,'')::date::timestamp AT TIME ZONE p.timezone))
       AND ($13='' OR receipt.received_at < ((nullif($13,'')::date+1)::timestamp AT TIME ZONE p.timezone))
  ), selected AS (
-    SELECT * FROM matching WHERE $9='' OR status=$9 OR $9='open' AND status<>'closed'
+    SELECT * FROM matching WHERE $9='' OR status=$9 OR $9 IN ('unassigned','bot') AND assignment=$9 OR $9='open' AND status<>'closed'
  ), paged AS (
     SELECT * FROM selected ORDER BY started_at DESC,id DESC LIMIT $10 OFFSET $11
  ), details AS (
@@ -132,7 +132,12 @@ func (a *App) receptions(r *http.Request, s Scope) (any, error) {
  )
  SELECT coalesce((SELECT json_agg(details ORDER BY started_at DESC,id DESC) FROM details),'[]'),
         (SELECT count(*) FROM selected),
-        coalesce((SELECT json_object_agg(status,n) FROM (SELECT status,count(*) n FROM matching GROUP BY status) grouped),'{}')`,
+        (SELECT json_build_object(
+           'active',count(*) FILTER (WHERE status='active'),
+           'history',count(*) FILTER (WHERE status='history'),
+           'closed',count(*) FILTER (WHERE status='closed'),
+           'unassigned',count(*) FILTER (WHERE assignment='unassigned'),
+           'bot',count(*) FILTER (WHERE assignment='bot')) FROM matching)`,
 		s.Project, s.User, start, end, tag, assignee, rating, search, status, size, (page-1)*size, receivedStart, receivedEnd).Scan(&items, &total, &counts)
 	if err != nil {
 		return nil, err

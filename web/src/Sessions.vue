@@ -9,8 +9,8 @@ const tabs=computed(()=>({
   unassigned:t('未分配','Unassigned'),bot:t('机器人','Bot')
 }))
 const counts=ref({}),total=ref(0),rows=ref([]),members=ref([])
-const ongoing=computed(()=>(counts.value.active||0)+(counts.value.history||0)+(counts.value.unassigned||0)+(counts.value.bot||0))
-const overall=computed(()=>Object.values(counts.value).reduce((a,b)=>a+b,0))
+const ongoing=computed(()=>(counts.value.active||0)+(counts.value.history||0))
+const overall=computed(()=>ongoing.value+(counts.value.closed||0))
 const status=ref('active'),page=ref(1),size=ref(20),picked=ref([])
 const selected=computed(()=>rows.value.filter(x=>picked.value.includes(x.id)))
 const all=computed(()=>!!rows.value.length&&selected.value.length===rows.value.length)
@@ -169,7 +169,7 @@ onBeforeUnmount(()=>{disposed=true;serial++})
       </tr></thead>
       <tbody><tr v-for="row in rows" :key="row.id">
         <td><input type="checkbox" :aria-label="row.name+' '+row.id" v-model="picked" :value="row.id"></td>
-        <td><button class="blue" @click="open(row)">{{row.name}}</button><small>{{tabs[row.status]}}</small></td>
+        <td><button class="blue" @click="open(row)">{{row.name}}</button><small>{{tabs[row.status]}}<span v-if="tabs[row.assignment]"> · {{tabs[row.assignment]}}</span></small></td>
         <td :title="row.id">{{row.id.slice(0,12)}}</td>
         <td>{{row.assignee||'—'}}</td>
         <td>{{t('网站客服','Website chat')}}</td><td>{{state.project.name}}</td>
