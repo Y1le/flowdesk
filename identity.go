@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"github.com/jackc/pgx/v5/pgconn"
+	"log"
 	"net"
 	"net/http"
 	"net/mail"
@@ -107,6 +108,10 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 			return nil, e
 		}
 		if err != nil || subtle.ConstantTimeCompare(got, hash) != 1 {
+			// For an unknown email uid is still a fresh random ID, so the same query inserts no rows.
+			if err := recordLogin(r, a.db, uid, mode, false); err != nil {
+				log.Print("Failed to record login attempt")
+			}
 			return nil, problem(401, "Invalid email or password")
 		}
 	} else {
@@ -151,6 +156,9 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 		}
 	}
 	if _, e = tx.Exec("INSERT INTO auth_sessions VALUES ($1,$2,now()+interval '7 days')", sum(cookie.Value), uid); e != nil {
+		return nil, e
+	}
+	if e = recordLogin(r, tx, uid, mode, true); e != nil {
 		return nil, e
 	}
 	if e = tx.Commit(); e != nil {

@@ -7,7 +7,7 @@ export const sections=[
  row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library'),
  row('营销','Marketing','megaphone','/marketing/broadcast'),row('AI 中心','AI center','robot-2','/ai-agent/employee','/automation')]},
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
- row('报告','Reports','bar-chart-box','/reports/overview'),row('团队','Team','group','/settings/team/members','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system')]}
+ row('报告','Reports','bar-chart-box','/reports/overview'),row('团队','Team','group','/settings/team/members','/settings/monitor/login-log','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system')]}
 ]
 const ownerPages = new Set(['/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
 export function allowed(path) {
@@ -20,6 +20,7 @@ export function titles(){
  return {...Object.fromEntries(sections.flatMap(g=>g.items.map(i=>[i.path,t(i.zh,i.en)]))),
  '/customer/tags':t('标签列表','Tags'),
  '/customer/schedule':t('日程管理','Schedule'),
+ '/settings/monitor/login-log':t('登录日志','Login log'),
  '/knowledge/library':t('话术库','Saved replies'),
  '/channels/overview':t('连接渠道','Connect channels'),'/channels/plugin':t('网站客服','Website chat'),'/channels/proxy_manage':t('代理管理','Proxies'),
  '/customer/list':t('客户列表','Customers'),'/customer/orders':t('订单管理','Orders'),'/customer/tickets':t('工单管理','Tickets'),'/customer/sessions':t('会话列表','Conversations'),
