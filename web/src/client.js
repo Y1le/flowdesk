@@ -6,7 +6,7 @@ try { savedLanguage = localStorage.getItem('flow.lang') } catch { /* storage blo
 export const state = reactive({
  lang: (query.get('lang') || savedLanguage) === 'en' ? 'en':'zh',
  project:null, user:null, projects:[], route:location.pathname==='/'?'/chat':location.pathname,
- version:0, selected:'', message:'', sandbox:false, busy:true, balance:0, synced:false
+ version:0, scheduleFocus:'', selected:'', message:'', sandbox:false, busy:true, balance:0, synced:false
 })
 export function t(zh,en){return state.lang==='en'?en:zh}
 export function lang(){
@@ -58,7 +58,7 @@ export async function loadMe(preferred=''){
  const id=preferred||state.project?.id||localStorage.getItem('flow.last.'+me.user?.id)
  const next=state.projects.find(p=>p.id===id)||state.projects[0]||null
  if(state.project?.id!==next?.id){
-  state.balance=0; state.selected='';state.synced=false
+  state.balance=0; state.scheduleFocus='';state.selected='';state.synced=false
  }
  state.project=next
  if(next)localStorage.setItem('flow.last.'+me.user.id,next.id)

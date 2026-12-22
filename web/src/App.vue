@@ -1,6 +1,6 @@
 <script setup>
 import {computed,ref,watch,onMounted,onUnmounted,nextTick} from 'vue'
-import {api,projectApi,state,loadMe,t,toast,lang,go,failure} from './client'
+import {api,projectApi,state,loadMe,t,toast,lang,go,failure,formatTime} from './client'
 import Chat from './Chat.vue'
 import Widget from './Widget.vue'
 import Billing from './Billing.vue'
@@ -15,7 +15,7 @@ import MenuEditor from './MenuEditor.vue'
 import {navigation,readMenu,defaultMenu} from './menu'
 import {sections,titles,allowed,availableSections} from './nav'
 const widget=location.pathname.match(/^\/widget\/([a-f0-9]{32})\/?$/)?.[1]
-const compact=ref(!widget&&localStorage.getItem('flow.compact')==='yes'),mobile=ref(false),panel=ref(''),search=ref(''),input=ref(),name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([])
+const compact=ref(!widget&&localStorage.getItem('flow.compact')==='yes'),mobile=ref(false),panel=ref(''),search=ref(''),input=ref(),name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([]),reminders=ref([])
 const key=computed(()=>state.project?.id)
 const moduleName=computed(()=>sections.flatMap(s=>s.items).find(i=>i.paths.includes(state.route))?.path)
 const title=computed(()=>titles()[state.route]||t('工作台','Workspace'))
@@ -48,9 +48,9 @@ async function sync(){
  const seq=++refreshNo,id=key.value
  if(!id)return
  try{
-  const [items,credits]=await Promise.all([projectApi('/conversations'),projectApi('/billing')])
-  if(seq===refreshNo&&id===key.value){state.balance=credits.balance;recent.value=items}
- }catch(e){if(e.status===401||e.status===403)recent.value=[]}
+  const [items,credits,due]=await Promise.all([projectApi('/conversations'),projectApi('/billing'),projectApi('/schedule/due')])
+  if(seq===refreshNo&&id===key.value){state.balance=credits.balance;recent.value=items;reminders.value=due}
+ }catch(e){if(id===key.value&&(e.status===401||e.status===403)){recent.value=[];reminders.value=[]}}
 }
 function disconnect(){clearTimeout(timeout);if(socket){socket.onclose=null;socket.close();socket=null}}
 function connect(id){
@@ -60,7 +60,7 @@ function connect(id){
  socket.onmessage=()=>{if(id===key.value){state.version++;sync()}}
  socket.onclose=()=>{if(id===key.value){state.synced=false;timeout=setTimeout(()=>connect(id),2600)}}
 }
-watch(key,id=>{disconnect();recent.value=[];panel.value='';mobile.value=false;sync();connect(id)})
+watch(key,id=>{disconnect();recent.value=[];reminders.value=[];panel.value='';mobile.value=false;sync();connect(id)})
 watch(path,()=>{panel.value='';mobile.value=false})
 watch(()=>[state.lang,title.value],()=>{document.documentElement.lang=t('zh-CN','en');document.title=title.value+' · FlowDesk'},{immediate:true})
 onMounted(()=>{
@@ -87,7 +87,7 @@ const zones=Intl.supportedValuesOf('timeZone')
    <div class="grow"></div>
    <button class="finder" @click="open('search')"><i class="ri-search-line"></i><span>{{t('搜索','Search')}}</span><kbd>Ctrl+K</kbd></button>
    <button class="language" @click="lang" :title="t('切换英文','Switch to Chinese')"><i class="ri-translate-2"></i> {{ t('English','中文') }}</button>
-   <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length" class="dot"></small></button>
+   <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length||reminders.length" class="dot"></small></button>
    <button class="profile-btn" @click="open('account')"><span class="avatar">{{initial}}<small :class="['dot',state.synced?'online':'']"></small></span>
     <span class="details">{{state.user.name}}<small>{{owner?t('超级管理员','Project owner'):t('客服','Agent')}}</small></span><i class="ri-arrow-down-s-line"></i>
    </button>
@@ -153,7 +153,14 @@ const zones=Intl.supportedValuesOf('timeZone')
      <button class="pick" v-for="[url,n] of searchMatches" :key="url" @click="navigate(url)"><i class="ri-arrow-right-up-line"></i>{{n}}</button>
      <p v-if="!contacts.length&&!searchMatches.length" class="muted">{{t('没有匹配结果','No results')}}</p>
     </template>
-    <template v-else><h3>{{t('未读会话','Unread chats')}}</h3><p v-if="!unread.length" class="muted">{{t('暂无新消息','No new messages')}}</p>
+    <template v-else>
+     <template v-if="reminders.length">
+      <h3>{{t('日程提醒','Reminders')}} · {{reminders.length}}</h3>
+      <button class="pick" v-for="reminder in reminders" :key="reminder.id" @click="state.scheduleFocus=reminder.id;navigate('/customer/schedule')">
+       <span>{{reminder.title}} {{reminder.customer}}</span><small>{{formatTime(reminder.starts_at)}}</small>
+      </button>
+     </template>
+     <h3>{{t('未读会话','Unread chats')}}</h3><p v-if="!unread.length" class="muted">{{t('暂无新消息','No new messages')}}</p>
      <button class="pick" v-for="c in unread" :key="c.id" @click="see(c)">{{c.name}}<small>{{c.unread}}</small></button>
     </template>
    </section>

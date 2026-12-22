@@ -4,7 +4,7 @@ export const sections=[
  {zh:'工作台',en:'WORKSPACE',items:[
  row('首页','Home','home-5','/home'),row('聊天','Chat','chat-3','/chat'),row('集成','Integrations','puzzle','/channels/overview','/channels/plugin','/channels/proxy_manage'),row('项目积分','Credits','box-3','/settings/team/subscription')]},
  {zh:'业务运营',en:'OPERATIONS',items:[
- row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/knowledge/library'),
+ row('客户','Customers','contacts-book','/customer/list','/customer/orders','/customer/tickets','/customer/tags','/customer/sessions','/customer/schedule','/knowledge/library'),
  row('营销','Marketing','megaphone','/marketing/broadcast'),row('AI 中心','AI center','robot-2','/ai-agent/employee','/automation')]},
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
  row('报告','Reports','bar-chart-box','/reports/overview'),row('团队','Team','group','/settings/team/members','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system')]}
@@ -19,6 +19,7 @@ export function availableSections() {
 export function titles(){
  return {...Object.fromEntries(sections.flatMap(g=>g.items.map(i=>[i.path,t(i.zh,i.en)]))),
  '/customer/tags':t('标签列表','Tags'),
+ '/customer/schedule':t('日程管理','Schedule'),
  '/knowledge/library':t('话术库','Saved replies'),
  '/channels/overview':t('连接渠道','Connect channels'),'/channels/plugin':t('网站客服','Website chat'),'/channels/proxy_manage':t('代理管理','Proxies'),
  '/customer/list':t('客户列表','Customers'),'/customer/orders':t('订单管理','Orders'),'/customer/tickets':t('工单管理','Tickets'),'/customer/sessions':t('会话列表','Conversations'),

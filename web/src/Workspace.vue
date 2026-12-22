@@ -6,6 +6,7 @@ import {titles,availableSections} from './nav'
 import {statusName,saveCsv} from './chatCommon'
 import Tags from './Tags.vue'
 import Sessions from './Sessions.vue'
+import Schedule from './Schedule.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -88,6 +89,7 @@ onBeforeUnmount(()=>count++)
   </template>
   <Tags v-else-if="page==='/customer/tags'"/>
   <Sessions v-else-if="page==='/customer/sessions'"/>
+  <Schedule v-else-if="page==='/customer/schedule'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">
