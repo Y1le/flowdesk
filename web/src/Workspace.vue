@@ -1,12 +1,13 @@
 <script setup>
 import {ref,computed,watch,onBeforeUnmount} from 'vue'
 import {state,projectApi,go,toast,loadMe,t,formatTime,failure} from './client'
-import {titles,sections} from './nav'
+import {subpaths} from './menu'
+import {titles,availableSections} from './nav'
 import {statusName,saveCsv} from './chatCommon'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
-const nav=computed(()=>sections.flatMap(g=>g.items).find(i=>i.paths.includes(page.value)))
+const nav=computed(()=>availableSections().flatMap(g=>g.items).find(i=>i.paths.includes(page.value)))
 const search=ref(''),days=ref(7),report=ref(null),list=ref([]),members=ref([]),logs=ref([]),code=ref(''),busy=ref(false),loading=ref(false)
 const zones=['UTC',...Intl.supportedValuesOf('timeZone')]
 const edited=ref({})
@@ -47,12 +48,6 @@ async function remove(m){
  try{await projectApi('/members/'+m.id,'DELETE');await refresh()}catch(e){failure(e)}
 }
 const auditLabels=computed(()=>({'project.created':t('创建项目','Project created'),'project.updated':t('更新设置','Settings updated'),'member.joined':t('加入项目','Member joined'),'member.removed':t('移出成员','Member removed')}))
-function changeNav(url){
- const hidden=new Set(state.excluded||[])
- if(!url)hidden.clear()
- else if(hidden.has(url))hidden.delete(url);else hidden.add(url)
- state.excluded=[...hidden];localStorage.setItem('flow.exclude.'+state.user.id,JSON.stringify(state.excluded))
-}
 function exportRows(){
  saveCsv('contacts.csv',[[t('姓名','Name'),t('邮箱','Email'),t('标签','Tags'),t('备注','Notes')],...filtered.value.map(x=>[x.name,x.email,x.tags.join(', '),x.note])])
 }
@@ -62,9 +57,9 @@ onBeforeUnmount(()=>count++)
 </script>
 <template>
 <div class="workarea">
- <aside v-if="nav?.paths.length>1" class="subnav">
+ <aside v-if="nav?.paths.length>1 && subpaths(nav,state.menu).length" class="subnav">
   <strong>{{t(nav.zh,nav.en)}}</strong>
-  <button v-for="url in nav.paths" :key="url" @click="go(url)" :class="{chosen:url===page}"><i :class="'ri-'+nav.icon+'-line'"></i>{{titles()[url]}}</button>
+  <button v-for="url in subpaths(nav,state.menu)" :key="url" @click="go(url)" :class="{chosen:url===page}"><i :class="'ri-'+nav.icon+'-line'"></i>{{titles()[url]}}</button>
  </aside>
  <div class="inside" :class="{white:page.startsWith('/customer/')}">
   <template v-if="page==='/home'||page==='/reports/overview'">
@@ -120,11 +115,6 @@ onBeforeUnmount(()=>count++)
     <p class="muted">{{t('基础功能免费，积分余额仅可用于本项目。','Base features are free. Credits apply only to this project.')}}</p>
     <div v-if="owner" class="hrow"><button class="btn primary" :disabled="busy">{{t('保存','Save')}}</button><button class="btn" type="button" @click="reset">{{t('取消修改','Reset')}}</button></div>
    </form>
-  </template>
-  <template v-else-if="page==='/menu-customization'">
-   <div class="card editor"><div class="hrow"><h3 class="grow">{{t('主菜单','Main menu')}}</h3><button class="btn" @click="changeNav('')">{{t('恢复默认','Reset')}}</button></div>
-   <p class="muted gap">{{t('菜单偏好保存在当前浏览器，隐藏菜单不会更改权限。','Visibility is saved in this browser. It does not change permissions.')}}</p>
-   <button class="pick" v-for="i in sections.flatMap(g=>g.items)" :key="i.path" @click="changeNav(i.path)"><i :class="'ri-'+i.icon+'-line'"></i>{{t(i.zh,i.en)}}<small>{{state.excluded?.includes(i.path)?t('显示','Show'):t('隐藏','Hide')}}</small></button></div>
   </template>
   <div v-else-if="page==='/ai-agent/employee'" class="editor card stacked"><h3>{{t('AI 员工','AI agents')}}</h3><p class="muted">{{t('模型与计费规则尚未配置，AI 接待已关闭。可配置网站关键词规则，匹配访客消息后执行固定动作。','AI is off until a model and billing policy are configured. Use keyword rules for website messages.')}}</p>
    <div><button class="btn primary" @click="go('/automation')">{{t('管理自动化','Manage automation')}}</button></div></div>

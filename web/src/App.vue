@@ -11,18 +11,23 @@ import Replies from './Replies.vue'
 import Service from './Service.vue'
 import Automation from './Automation.vue'
 import Campaigns from './Campaigns.vue'
-import {sections,titles} from './nav'
+import MenuEditor from './MenuEditor.vue'
+import {navigation,readMenu,defaultMenu} from './menu'
+import {sections,titles,allowed,availableSections} from './nav'
 const widget=location.pathname.match(/^\/widget\/([a-f0-9]{32})\/?$/)?.[1]
 const compact=ref(!widget&&localStorage.getItem('flow.compact')==='yes'),mobile=ref(false),panel=ref(''),search=ref(''),input=ref(),name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([])
 const key=computed(()=>state.project?.id)
 const moduleName=computed(()=>sections.flatMap(s=>s.items).find(i=>i.paths.includes(state.route))?.path)
 const title=computed(()=>titles()[state.route]||t('工作台','Workspace'))
-const shown=computed(()=>{const excluded=state.excluded||[];return sections.map(g=>({...g,items:g.items.filter(i=>!excluded.includes(i.path))}))})
-watch(()=>state.user?.id,id=>{state.excluded=id?JSON.parse(localStorage.getItem('flow.exclude.'+id)||'[]'):[]})
+const shown=computed(()=>navigation(availableSections(),state.menu))
+const activeMenu=computed(()=>shown.value.flatMap(g=>g.items).find(i=>i.promoted&&i.path===state.route)?.id||moduleName.value)
+watch(()=>[state.user?.id,key.value],([user,id])=>{
+ state.menu=user&&id?readMenu(user,id):defaultMenu()
+},{immediate:true})
 const path=computed(()=>state.route)
 const initial=computed(()=>state.user?.name?.slice(0,1)?.toUpperCase())
 const owner=computed(()=>state.project?.role==='owner')
-const searchMatches=computed(()=>Object.entries(titles()).filter(([url,n])=>n.toLowerCase().includes(search.value.toLowerCase())))
+const searchMatches=computed(()=>Object.entries(titles()).filter(([url,n])=>allowed(url)&&n.toLowerCase().includes(search.value.toLowerCase())))
 const contacts=computed(()=>recent.value.filter(c=>c.name.toLowerCase().includes(search.value.toLowerCase())))
 function navigate(url){panel.value='';mobile.value=false;go(url)}
 function open(p){panel.value=panel.value===p?'':p;mobile.value=false;search.value='';invite.value='';name.value='';timezone.value=state.project?.timezone||'Asia/Shanghai';if(p==='search')nextTick(()=>input.value?.focus())}
@@ -93,15 +98,15 @@ const zones=Intl.supportedValuesOf('timeZone')
     <nav>
      <div v-for="group in shown" :key="group.zh">
       <small>{{t(group.zh,group.en)}}</small>
-      <button v-for="item in group.items" :key="item.path" :title="t(item.zh,item.en)" :class="{here:moduleName===item.path}" @click="navigate(item.path)">
-       <i :class="'ri-'+item.icon+'-line'"></i><span>{{t(item.zh,item.en)}}</span>
+      <button v-for="item in group.items" :key="item.id" :title="item.promoted?titles()[item.path]:t(item.zh,item.en)" :class="{here:activeMenu===item.id}" @click="navigate(item.target)">
+       <i :class="'ri-'+item.icon+'-line'"></i><span>{{item.promoted?titles()[item.path]:t(item.zh,item.en)}}</span>
        <em v-if="item.path==='/channels/overview'">{{t('免费','Free')}}</em>
        <em v-if="item.path==='/chat'&&unread.length">{{unread.length}}</em>
        <i v-if="item.paths.length>1" class="ri-arrow-right-s-line arrow"></i>
       </button>
      </div>
     </nav>
-    <button class="customize" @click="navigate('/menu-customization')"><i class="ri-settings-3-line"></i><span>{{t('菜单管理','Customize menu')}}</span></button>
+    <button class="customize" :class="{here:path==='/menu-customization'}" @click="navigate('/menu-customization')"><i class="ri-settings-3-line"></i><span>{{t('菜单管理','Customize menu')}}</span></button>
     <div class="project-box">
      <div class="pj-row"><button @click="open('projects')" class="pj-name"><i class="ri-stack-line"></i><span>{{t('项目','Project')}} &nbsp;{{state.project.name}}</span></button><button @click="copyID" :title="t('复制项目编号','Copy project ID')"><i class="ri-file-copy-line"></i></button><button @click="open('projects')" :title="t('切换项目','Switch project')"><i class="ri-arrow-up-s-line"></i></button></div>
      <button class="free-row" @click="navigate('/settings/team/subscription')"><small>{{t('基础功能','Base features')}}</small><span>{{t('免费版','Free')}}</span>{{t('无限期','Unlimited')}}<i class="ri-arrow-right-s-line"></i></button>
@@ -110,7 +115,9 @@ const zones=Intl.supportedValuesOf('timeZone')
     </div>
    </aside>
    <main class="stage" :key="key">
-    <Chat v-if="path==='/chat'"/>
+    <div v-if="!allowed(path)" class="center-screen card">{{t('仅项目管理员可访问','Project owners only')}}</div>
+    <Chat v-else-if="path==='/chat'"/>
+    <MenuEditor v-else-if="path==='/menu-customization'"/>
     <Billing v-else-if="path==='/settings/team/subscription'"/>
     <Channels v-else-if="moduleName==='/channels/overview'"/>
     <Service v-else-if="path==='/customer/orders'||path==='/customer/tickets'" :key="path"/>

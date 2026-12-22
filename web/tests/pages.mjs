@@ -42,6 +42,12 @@ try {
       count++
     }
   }
+  state.project.role='agent'
+  state.route='/menu-customization'
+  const restricted=await renderToString(createSSRApp(App))
+  assert(!restricted.includes('Marketing') && !restricted.includes('Audit log') && !restricted.includes('Automation'))
+  state.route='/automation'
+  assert.match(await renderToString(createSSRApp(App)),/Project owners only/)
   console.log(count+' bilingual route renders passed')
 } finally {
   await server.close()

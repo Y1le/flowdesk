@@ -1,4 +1,4 @@
-import {t} from './client'
+import {t,state} from './client'
 const row=(zh,en,icon,path,...more)=>({zh,en,icon,path,paths:[path,...more]})
 export const sections=[
  {zh:'工作台',en:'WORKSPACE',items:[
@@ -9,6 +9,13 @@ export const sections=[
  {zh:'洞察与治理',en:'MANAGEMENT',items:[
  row('报告','Reports','bar-chart-box','/reports/overview'),row('团队','Team','group','/settings/team/members','/settings/monitor/operation-log'),row('设置','Settings','settings-3','/settings/team/system')]}
 ]
+const ownerPages = new Set(['/automation','/marketing/broadcast','/settings/monitor/operation-log','/settings/monitor/login-log','/marketing/broadcast-template'])
+export function allowed(path) {
+ return state.project?.role==='owner' || !ownerPages.has(path)
+}
+export function availableSections() {
+ return sections.map(group=>({...group,items:group.items.map(item=>({...item,paths:item.paths.filter(allowed)})).filter(item=>item.paths.length)}))
+}
 export function titles(){
  return {...Object.fromEntries(sections.flatMap(g=>g.items.map(i=>[i.path,t(i.zh,i.en)]))),
  '/knowledge/library':t('话术库','Saved replies'),

@@ -1,11 +1,11 @@
 <script setup>
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {state,t,go,projectApi,formatTime,toast} from './client.js'
-import {titles} from './nav.js'
+import {subpaths} from './menu'
+import {titles,sections} from './nav.js'
 const isOrder=computed(()=>state.route==='/customer/orders')
 const apiPath=computed(()=>isOrder.value?'/orders':'/tickets')
-const menu=['/customer/list','/customer/orders','/customer/tickets','/customer/sessions']
-const icons=['contacts-book','bill','coupon','chat-3']
+const menu=computed(()=>subpaths(sections.flatMap(g=>g.items).find(i=>i.path==='/customer/list'),state.menu))
 const statuses=computed(()=>isOrder.value?['pending','paid','fulfilled','cancelled','refunded']:['pending','processing','completed','closed'])
 const after={paid:['fulfilled','refunded'],fulfilled:['refunded'],processing:['completed','closed'],completed:['closed','processing'],closed:['processing']}
 const records=ref([]),people=ref([]),history=ref([]),query=ref(''),filter=ref(''),error=ref(''),busy=ref(false)
@@ -98,10 +98,10 @@ onBeforeUnmount(()=>{counter++;detailRequest++})
 </script>
 <template>
  <div class="crm">
-  <nav>
+  <nav v-if="menu.length">
    <small>{{t('客户管理','Customers')}}</small>
-   <button v-for="(url,i) in menu" :key="url" :class="{active:state.route===url}" @click="go(url)">
-    <i :class="'ri-'+icons[i]+'-line'"></i> {{titles()[url]}}
+   <button v-for="url in menu" :key="url" :class="{active:state.route===url}" @click="go(url)">
+    <i class="ri-contacts-book-line"></i> {{titles()[url]}}
    </button>
   </nav>
   <section>

@@ -1,7 +1,11 @@
 <script setup>
 import {ref,computed} from 'vue'
 import {state,t,go,toast} from './client'
+import {subpaths} from './menu'
+import {sections} from './nav'
 import {official,hosted} from './channels'
+const pages=computed(()=>subpaths(sections.flatMap(g=>g.items).find(i=>i.path==='/channels/overview'),state.menu))
+const icons={'/channels/overview':['links','社媒','Social channels'],'/channels/plugin':['chat-3','网站客服','Website chat'],'/channels/proxy_manage':['global','代理管理','Proxy settings']}
 const q=ref(''),selected=ref(null)
 const localSite=['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const widget=computed(()=>location.origin+'/widget/'+state.project.widget_key+'?lang='+state.lang)
@@ -12,9 +16,9 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
 </script>
 <template>
 <div class="channels">
- <aside class="channel-menu">
+ <aside class="channel-menu" v-if="pages.length">
   <h3>{{t('集成','Integrations')}}</h3>
-  <button v-for="row in [['/channels/overview','links','社媒','Social channels'],['/channels/plugin','chat-3','网站客服','Website chat'],['/channels/proxy_manage','global','代理管理','Proxy settings']]" :key="row[0]" :class="{chosen:state.route===row[0]}" @click="go(row[0])">
+  <button v-for="row in pages.map(p=>[p,...icons[p]])" :key="row[0]" :class="{chosen:state.route===row[0]}" @click="go(row[0])">
    <i :class="'ri-'+row[1]+'-line'"></i>{{t(row[2],row[3])}}<small v-if="row[0]==='/channels/plugin'">{{state.project.widget_enabled?1:0}}</small>
   </button>
  </aside>
