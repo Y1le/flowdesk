@@ -20,6 +20,7 @@ import AIStaff from './AIStaff.vue'
 import Quality from './Quality.vue'
 import Dashboard from './Dashboard.vue'
 import AuditLog from './AuditLog.vue'
+import Views from './Views.vue'
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -113,6 +114,7 @@ onBeforeUnmount(()=>count++)
   <AIStaff v-else-if="['/ai-agent/debug'].includes(page)"/>
   <Quality v-else-if="['/customer/session-qc','/customer/session-qc/report'].includes(page)"/>
   <Dashboard v-else-if="['/reports/dashboard','/reports/channel'].includes(page)"/>
+  <Views v-else-if="['/settings/team/views'].includes(page)"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

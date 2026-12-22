@@ -29,6 +29,11 @@ const filters = ref(defaultFilter())
 const pending = ref(defaultFilter())
 const name = ref('')
 const views = ref([])
+const syncedViews = ref([])
+const activeView = ref('')
+const destination = ref('local')
+const savingView = ref(false)
+const syncError = ref(false)
 const current = ref('')
 const selectedIds = ref([])
 const selecting = ref(false)
@@ -47,6 +52,7 @@ try {
 
 const lower = s => String(s || '').trim().toLocaleLowerCase()
 const matchingViews = computed(() => views.value.filter(v => lower(v.name).includes(lower(viewSearch.value))))
+const matchingSynced = computed(() => syncedViews.value.filter(v => lower(v.name+' '+v.creator).includes(lower(viewSearch.value))))
 const matchingFlags = computed(() => nav.value.filter(v => lower(v[2]).includes(lower(viewSearch.value))))
 const contacts = computed(() => props.conversations.filter(c => [c.name,c.email].some(x => lower(x).includes(lower(contactSearch.value)))))
 const matched = computed(() => props.conversations.filter(c => {
@@ -82,14 +88,44 @@ watch(() => props.conversations.find(c => c.id === props.selected)?.status, (sta
 })
 
 function filterCopy(filter) {
-  return { ...filter, flags: [...filter.flags] }
+  return {query:filter.query||'',flags:[...filter.flags],member:filter.member||'',tag:filter.tag||'',archived:!!filter.archived}
 }
 function useView(view) {
+  activeView.value = view.id || ''
   current.value = view.name || ''
   filters.value = filterCopy(view)
   mobileViews.value = false
   dialog.value = ''
 }
+let syncSequence = 0
+async function loadSynced() {
+  const seq = ++syncSequence
+  let rows = []
+  try {
+    rows = await projectApi('/views')
+    if (seq !== syncSequence || state.project?.id !== pid) return
+    syncError.value = false
+  } catch {
+    if (seq !== syncSequence || state.project?.id !== pid) return
+    syncError.value = true
+  }
+  syncedViews.value = rows
+  if (state.chatView?.project === pid) {
+    const view = rows.find(v=>v.id===state.chatView.id)
+    state.chatView = null
+    if (view) useView(view)
+  } else if (activeView.value) {
+    const view = rows.find(v=>v.id===activeView.value)
+    if (!view) {
+      pending.value = defaultFilter()
+      useView(defaultFilter())
+    } else if (current.value) {
+      filters.value = filterCopy(view)
+      current.value = view.name
+    }
+  }
+}
+watch(()=>state.version,loadSynced,{immediate:true})
 function flagChange(filter, key) {
   const opposites = { read:'unread', unread:'read', individual:'group', group:'individual' }
   filter.flags = filter.flags.includes(key)
@@ -107,10 +143,24 @@ function persist(items) {
     return false
   }
 }
-function save() {
+async function save() {
   const label = name.value.trim()
   if (!label) {
     filterError.value = t('请填写视图名称', 'Enter a view name')
+    return
+  }
+  if (destination.value==='project') {
+    if(savingView.value)return
+    savingView.value=true
+    try {
+      const out=await projectApi('/views','POST',{...filterCopy(pending.value),name:label,shares:[]})
+      await loadSynced()
+      const saved=syncedViews.value.find(v=>v.id===out.id)
+      if(saved)useView(saved)
+      else dialog.value=''
+      toast(t('已保存个人视图','Personal view saved'))
+    }catch(e){filterError.value=e.status===409?t('视图名称已存在','This name is in use'):t('保存失败，请检查筛选条件','Cannot save. Check filters.')}
+    finally{savingView.value=false}
     return
   }
   if (views.value.some(v => lower(v.name) === lower(label))) {
@@ -121,9 +171,17 @@ function save() {
   if (persist([...views.value,view])) useView(view)
 }
 function removeView(v) {
-  if (persist(views.value.filter(x => x !== v)) && current.value === v.name) current.value = ''
+  if (persist(views.value.filter(x => x !== v)) && !activeView.value && current.value === v.name) current.value = ''
+}
+async function removePersonal(v){
+  if(!confirm(t('删除个人视图','Delete personal view')+' “'+v.name+'”?'))return
+  try{
+    await projectApi('/views/'+v.id+'?version='+v.version,'DELETE')
+    await loadSynced()
+  }catch{filterError.value=t('删除失败，请刷新后重试','Could not delete. Refresh and retry.')}
 }
 function show(type) {
+  destination.value='local'
   pending.value = filterCopy(filters.value)
   name.value = ''
   contactSearch.value = ''
@@ -239,9 +297,14 @@ function resize(event, view) {
         <button v-if="lower(t('归档','Archived')).includes(lower(viewSearch))" :class="{active: !current && filters.archived}" @click="useView({...defaultFilter(), archived:true})">
           <i class="ri-archive-fill"></i>{{ t('归档','Archived') }}
         </button>
-        <button v-for="v in matchingViews" :key="v.name" :class="{active:current === v.name}" @click="useView(v)">
+        <button v-for="v in matchingViews" :key="'local-'+v.name" :class="{active:!activeView&&current === v.name}" @click="useView(v)">
           <i class="ri-bookmark-line"></i><span>{{ v.name }}</span>
         </button>
+        <div v-if="matchingSynced.length" class="field-label">{{t('项目视图','Project views')}}</div>
+        <button v-for="v in matchingSynced" :key="v.id" :title="v.name+' · '+v.creator" :class="{active:current&&activeView===v.id}" @click="useView(v)">
+          <i :class="v.mine?'ri-cloud-line':'ri-group-line'"></i><span>{{v.name}}</span>
+        </button>
+        <button v-if="syncError" @click="loadSynced">{{t('重试同步','Retry sync')}}</button>
         <div v-if="matchingFlags.length" class="field-label" :title="t('消息状态与会话类型','Message status and type')">{{ t('消息状态与会话类型','Message status and type') }}</div>
         <button v-for="[key,icon,text] of matchingFlags" :key="key" :aria-pressed="filters.flags.includes(key)" :class="{checked:filters.flags.includes(key)}" @click="flagChange(filters,key)">
           <i :class="'ri-' + icon"></i>{{ text }}
@@ -311,7 +374,12 @@ function resize(event, view) {
       </div>
     </ChatDialog>
     <ChatDialog v-if="dialog==='manager'" :title="t('管理视图','Manage views')" @dismiss="dialog=''">
-      <p class="sub">{{ t('自定义视图仅保存在当前浏览器，按项目与成员分别保存。','Custom views are saved in this browser for this member and project.') }}</p>
+      <button v-if="owner" class="btn primary" @click="go('/settings/team/views')">{{t('管理团队视图','Manage team views')}}</button>
+      <div v-for="v in syncedViews" :key="v.id" class="saved">
+        <button class="ai-link" @click="useView(v)">{{v.name}} · {{v.visibility==='private'?t('个人','Personal'):t('团队','Team')}}</button>
+        <button v-if="v.mine&&v.visibility==='private'" class="tool" :title="t('删除','Delete')" @click="removePersonal(v)"><i class="ri-delete-bin-line"></i></button>
+      </div>
+      <p class="sub">{{ t('本地视图只保存在此浏览器。选中视图后可另存到项目。','Local views stay in this browser. Select one to save a copy to the project.') }}</p>
       <div v-for="v in views" :key="v.name" class="saved">
         <button class="ai-link" @click="useView(v)">{{ v.name }}</button>
         <button class="tool" :title="t('删除','Delete')" @click="removeView(v)"><i class="ri-delete-bin-line"></i></button>
@@ -322,6 +390,10 @@ function resize(event, view) {
     <ChatDialog v-if="dialog==='new' || dialog==='filter'" :title="dialog==='new'?t('创建视图','New view'):t('更多筛选','More filters')" @dismiss="dialog=''">
       <form class="filter-form" @submit.prevent="dialog==='new' ? save() : useView({...pending,name:''})">
         <label v-if="dialog==='new'">{{ t('视图名称','View name') }}<input v-model="name" required class="field" maxlength="36"></label>
+        <label v-if="dialog==='new'">{{t('保存位置','Save to')}}<select class="field" v-model="destination">
+          <option value="local">{{t('仅此浏览器','This browser only')}}</option>
+          <option value="project">{{t('当前项目 · 仅自己','Project · private')}}</option>
+        </select></label>
         <label>{{ t('关键词','Keyword') }}<input v-model="pending.query" class="field" type="search" maxlength="160"></label>
         <label>{{ t('接待成员','Agent') }}
           <select v-model="pending.member" class="field"><option value="">{{ t('全部','All') }}</option><option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option></select>
@@ -337,7 +409,7 @@ function resize(event, view) {
         <div class="buttons">
           <button type="button" class="btn" @click="pending=defaultFilter()">{{ t('重置','Reset') }}</button>
           <button v-if="dialog==='filter'" type="button" class="btn" @click="dialog='new'">{{ t('保存为新视图','Save as view') }}</button>
-          <button type="submit" class="btn primary">{{ dialog==='new'?t('保存','Save'):t('筛选','Apply') }}</button>
+          <button type="submit" class="btn primary" :disabled="savingView">{{ dialog==='new'?t('保存','Save'):t('筛选','Apply') }}</button>
         </div>
       </form>
     </ChatDialog>
