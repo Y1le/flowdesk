@@ -2,12 +2,14 @@
 import {ref,computed,watch,onBeforeUnmount} from 'vue'
 import {state,t,projectApi,toast} from './client'
 import {saveCsv} from './chatCommon'
+import AnalysisAI from './AnalysisAI.vue'
 
 const root='/session-analysis'
 const owner=computed(()=>state.project?.role==='owner')
 const tab=ref('overview'),data=ref(null),from=ref(''),to=ref(''),filters=ref({}),page=ref(1)
 const loading=ref(false),busy=ref(false),error=ref(''),detail=ref(null),form=ref({}),category=ref(null)
-const tabs=computed(()=>({overview:t('会话分析','Session analysis'),details:t('会话明细','Sessions'),categories:t('分类管理','Categories')}))
+const tabs=computed(()=>({overview:t('会话分析','Session analysis'),details:t('会话明细','Sessions'),categories:t('分类管理','Categories'),ai:t('AI 分析设置','AI analysis settings')}))
+const sources=computed(()=>({manual:t('人工','Manual'),ai:'AI'}))
 const kinds=computed(()=>({app:'App',game:t('游戏','Game'),platform:t('平台','Platform')}))
 const emotions=computed(()=>({positive:t('积极','Positive'),neutral:t('中性','Neutral'),negative:t('消极','Negative')}))
 const choices=computed(()=>({analyzed:t('已分析','Analyzed'),pending:t('未分析','Not analyzed'),...emotions.value}))
@@ -42,8 +44,8 @@ function recent(n){
  from.value=date.toISOString().slice(0,10);to.value=today;apply()
 }
 function apply(){range={from:from.value,to:to.value};page.value=1;load()}
-function inspect(row={},sentiment=''){
- filters.value={sentiment}
+function inspect(row={},sentiment='',source=''){
+ filters.value={sentiment,source}
  for(const k of ['kind','subject','main','sub'])if(row[k])filters.value[k]=row[k]
  page.value=1;tab.value='details';load()
 }
@@ -79,8 +81,8 @@ async function save(){
 }
 function saveRanking(key){
  const rows=data.value[key]
- const head=[groups.value[key],t('接待段数','Sessions'),t('占已分析比例','Share of analyzed'),...Object.values(emotions.value),t('消极占比','Negative share')]
- saveCsv('analysis-'+key+'-'+data.value.from+'-'+data.value.to,[head,...rows.map(r=>[name(r),r.sessions,ratio(r.sessions,total.value.analyzed),r.positive,r.neutral,r.negative,ratio(r.negative,r.analyzed)])])
+ const head=[groups.value[key],t('接待段数','Sessions'),t('占已分析比例','Share of analyzed'),sources.value.manual,'AI',...Object.values(emotions.value),t('消极占比','Negative share')]
+ saveCsv('analysis-'+key+'-'+data.value.from+'-'+data.value.to,[head,...rows.map(r=>[name(r),r.sessions,ratio(r.sessions,total.value.analyzed),r.manual,r.ai,r.positive,r.neutral,r.negative,ratio(r.negative,r.analyzed)])])
 }
 async function exportDetails(){
  busy.value=true
@@ -88,13 +90,13 @@ async function exportDetails(){
  try{
   const d=await projectApi(path(true))
   if(id!==serial)return
-  const head=[t('接待段 ID','Session ID'),t('客户','Customer'),t('客服','Agent'),d.timezone,t('主体','Subject'),t('主分类','Category'),t('子分类','Subcategory'),t('情绪','Sentiment'),t('人工说明','Manual notes'),t('证据消息 ID','Evidence ID'),t('标注人','Analyst')]
-  saveCsv('session-analysis-'+d.from+'-'+d.to,[head,...d.items.map(r=>[r.id,r.customer,r.agent,when(r.started_at),r.subject?name(r):'',r.main,r.sub,emotions.value[r.sentiment]||choices.value.pending,r.reason,r.evidence_id,r.reviewer])])
+  const head=[t('接待段 ID','Session ID'),t('客户','Customer'),t('客服','Agent'),d.timezone,t('主体','Subject'),t('主分类','Category'),t('子分类','Subcategory'),t('情绪','Sentiment'),t('说明','Notes'),t('证据消息 ID','Evidence ID'),t('来源','Source'),t('标注人或模型','Analyst or model')]
+  saveCsv('session-analysis-'+d.from+'-'+d.to,[head,...d.items.map(r=>[r.id,r.customer,r.agent,when(r.started_at),r.subject?name(r):'',r.main,r.sub,emotions.value[r.sentiment]||choices.value.pending,r.reason,r.evidence_id,sources.value[r.source],r.reviewer])])
  }catch{if(id===serial)error.value=t('导出失败，请重试。','Export failed. Retry.')}
  finally{busy.value=false}
 }
 watch([owner,()=>state.project?.id,()=>state.project?.timezone],()=>{
- close();data.value=null;tab.value='overview';filters.value={sentiment:''};range={};page.value=1;load()
+ close();data.value=null;tab.value='overview';filters.value={sentiment:'',source:''};range={};page.value=1;load()
 },{immediate:true})
 watch(()=>state.version,()=>{if(!busy.value&&!detail.value&&!category.value)load()})
 onBeforeUnmount(()=>{serial++;opening++})
@@ -105,14 +107,16 @@ onBeforeUnmount(()=>{serial++;opening++})
   <p v-if="!owner">{{t('仅项目所有者可查看和标注会话。','Only project owners can view and annotate sessions.')}}</p>
   <template v-else>
    <div class="tools"><button v-for="(title,key) in tabs" :key="key" class="btn" :class="{primary:tab===key}" @click="tab=key">{{title}}</button></div>
+   <AnalysisAI v-if="tab==='ai'"/>
+   <template v-else>
    <form class="tools" @submit.prevent="apply">
     <button type="button" v-for="n in [1,7,30]" :key="n" class="btn" @click="recent(n)">{{n===1?t('今天','Today'):t('近 '+n+' 天','Last '+n+' days')}}</button>
     <label>{{t('开始日','From')}}<input type="date" class="field" v-model="from" required></label>
     <label>{{t('结束日','Through')}}<input type="date" class="field" v-model="to" required></label>
     <button class="btn primary" :disabled="loading">{{t('查询','Apply')}}</button>
-    <button type="button" class="btn" @click="filters={sentiment:''};recent(7)">{{t('重置','Reset')}}</button>
+    <button type="button" class="btn" @click="filters={sentiment:'',source:''};recent(7)">{{t('重置','Reset')}}</button>
    </form>
-   <p class="hint">{{t('按接待开始日统计已结束段。仅保存人工标注后计入已分析。AI 自动分析和建议监控未接入。','Closed sessions by start date. Only manual annotations count as analyzed. AI analysis and suggestion monitoring are unavailable.')}}</p>
+   <p class="hint">{{t('按接待开始日统计已结束段。每段只计最近一份有效分析，人工标注优先。AI 自动分析需独立授权，建议监控未接入。','Closed sessions by start date. Each counts once using the latest result, with manual annotations taking priority. AI requires separate consent. Suggestion monitoring is unavailable.')}}</p>
    <p v-if="error&&!detail&&!category" class="error" role="alert">{{error}}</p>
    <p v-if="loading" role="status">{{t('读取中…','Loading…')}}</p>
    <template v-if="total">
@@ -123,19 +127,21 @@ onBeforeUnmount(()=>{serial++;opening++})
        {{v}}<strong>{{amount(k)}}</strong>{{ratio(amount(k),emotions[k]?total.analyzed:total.sessions)}}
       </button>
      </div>
+     <div class="tools"><button class="btn" v-for="(v,k) in sources" :key="k" @click="inspect({},'',k)">{{v}} · {{total[k]}}</button></div>
      <h3>{{t('已分析会话情绪分布','Sentiment of analyzed sessions')}}</h3>
      <div class="distribution" v-if="total.analyzed">
       <button v-for="(v,k) in emotions" :key="k" :class="k" :style="{width:ratio(total[k],total.analyzed)}" :title="v+' '+ratio(total[k],total.analyzed)" :aria-label="v" @click="inspect({},k)"></button>
      </div>
-     <p v-else>{{t('尚无人工标注。可在会话明细中开始。','No annotations yet. Start in Sessions.')}}</p>
+     <p v-else>{{t('尚无分析记录。可在会话明细中标注。','No analyses yet. Start in Sessions.')}}</p>
      <div class="tools"><span v-for="(v,k) in emotions" :key="k"><i :class="k"></i> {{v}} {{ratio(total[k],total.analyzed)}}</span></div>
      <template v-for="(title,key) in groups" :key="key">
       <header><h3>{{title}}</h3><button class="btn" :disabled="!data[key].length" @click="saveRanking(key)">{{t('导出 CSV','Export CSV')}}</button></header>
       <div class="scroll"><table>
        <thead><tr><th>{{title}}</th><th>{{t('接待段数','Sessions')}}</th><th>{{t('占已分析比例','Share of analyzed')}}</th>
-        <th v-for="v in emotions" :key="v">{{v}}</th><th>{{t('消极占比','Negative share')}}</th><th>{{t('操作','Action')}}</th></tr></thead>
+        <th v-for="v in sources" :key="v">{{v}}</th><th v-for="v in emotions" :key="v">{{v}}</th><th>{{t('消极占比','Negative share')}}</th><th>{{t('操作','Action')}}</th></tr></thead>
        <tbody><tr v-for="r in data[key]" :key="r.position">
         <td>{{name(r)}}</td><td>{{r.sessions}}</td><td>{{ratio(r.sessions,total.analyzed)}}</td>
+        <td v-for="(v,k) in sources" :key="k"><button class="blue" @click="inspect(r,'',k)">{{r[k]}}</button></td>
         <td v-for="(v,k) in emotions" :key="k"><button class="blue" @click="inspect(r,k)">{{r[k]}}</button></td>
         <td>{{ratio(r.negative,r.analyzed)}}</td><td><button class="blue" @click="inspect(r)">{{t('查看明细','Details')}}</button></td>
        </tr></tbody>
@@ -152,6 +158,9 @@ onBeforeUnmount(()=>{serial++;opening++})
     <template v-else>
      <div class="tools">
       <strong>{{name(filters)}} · {{data.total}}</strong>
+      <select class="field" v-model="filters.source" @change="page=1;load()">
+       <option value="">{{t('全部来源','All sources')}}</option><option v-for="(v,k) in sources" :key="k" :value="k">{{v}}</option>
+      </select>
       <select class="field" v-model="filters.sentiment" @change="page=1;load()">
        <option value="">{{t('全部情绪','All sentiments')}}</option><option v-for="(v,k) in choices" :key="k" :value="k">{{v}}</option>
       </select>
@@ -159,11 +168,11 @@ onBeforeUnmount(()=>{serial++;opening++})
       <button class="btn" :disabled="busy||!data.total" @click="exportDetails">{{t('导出明细 CSV','Export CSV')}}</button>
      </div>
      <div class="scroll"><table>
-      <thead><tr><th>{{t('接待段 ID','Session ID')}}</th><th>{{t('开始时间','Started')}}</th><th>{{t('客户','Customer')}}</th><th>{{t('客服','Agent')}}</th><th>{{t('主体','Subject')}}</th><th>{{t('分类','Category')}}</th><th>{{t('情绪','Sentiment')}}</th><th>{{t('标注人','Analyst')}}</th></tr></thead>
+      <thead><tr><th>{{t('接待段 ID','Session ID')}}</th><th>{{t('开始时间','Started')}}</th><th>{{t('客户','Customer')}}</th><th>{{t('客服','Agent')}}</th><th>{{t('主体','Subject')}}</th><th>{{t('分类','Category')}}</th><th>{{t('情绪','Sentiment')}}</th><th>{{t('来源','Source')}}</th><th>{{t('标注人或模型','Analyst or model')}}</th></tr></thead>
       <tbody><tr v-for="r in data.items" :key="r.id">
        <td><button class="blue" :title="r.id" @click="open(r)">{{r.id.slice(0,8)}} · {{r.version?t('复核','Review'):t('标注','Annotate')}}</button></td>
        <td>{{when(r.started_at)}}</td><td>{{r.customer}}</td><td>{{r.agent||'—'}}</td><td>{{r.subject?name(r):'—'}}</td>
-       <td>{{r.main?r.main+' / '+r.sub:'—'}}</td><td>{{emotions[r.sentiment]||choices.pending}}</td><td>{{r.reviewer||'—'}}</td>
+       <td>{{r.main?r.main+' / '+r.sub:'—'}}</td><td>{{emotions[r.sentiment]||choices.pending}}</td><td>{{sources[r.source]||'—'}}</td><td>{{r.reviewer||'—'}}</td>
       </tr></tbody>
      </table><p v-if="!data.total" class="empty">{{t('暂无匹配会话','No matching sessions')}}</p></div>
      <footer v-if="data.total>25">
@@ -193,7 +202,7 @@ onBeforeUnmount(()=>{serial++;opening++})
        <small v-if="!form.evidence_id">{{t('请选择本段的一条访客来信作为证据。','Select an incoming visitor message as evidence.')}}</small>
        <details v-if="detail.history.length"><summary>{{t('历史标注','Annotation history')}}</summary>
         <div class="entry" v-for="r in detail.history" :key="r.version">
-         <small>{{r.actor}} · {{when(r.created_at)}}</small>
+         <small>{{sources[r.source]}} · {{r.actor}} · {{when(r.created_at)}}</small>
          <p>{{name(r)}} · {{r.main}} / {{r.sub}} · {{emotions[r.sentiment]}}</p>
          <p>{{r.reason}}</p><blockquote>{{detail.messages.find(m=>m.id===r.evidence_id)?.body}}</blockquote>
         </div>
@@ -214,6 +223,7 @@ onBeforeUnmount(()=>{serial++;opening++})
        <button class="btn primary" :disabled="busy||(!category&&!form.evidence_id)">{{t('保存','Save')}}</button></footer>
      </form>
     </div>
+   </template>
    </template>
   </template>
  </section>

@@ -94,7 +94,10 @@ func (a *App) sessionAnalysis(r *http.Request, s Scope) (any, error) {
 			if !chatText(q.Get("subject"), 120) || !chatText(q.Get("main"), 64) || !chatText(q.Get("sub"), 64) || !chatText(q.Get("kind"), 16) {
 				return nil, problem(400, "Invalid filter")
 			}
-			err = tx.QueryRowContext(ctx, analysisSQL, s.Project, from, to, zone.String(), q.Get("sentiment"), q.Get("kind"), q.Get("subject"), q.Get("main"), q.Get("sub"), (page-1)*25, q.Get("export") == "1").Scan(&data)
+			if source := q.Get("source"); source != "" && source != "manual" && source != "ai" {
+				return nil, problem(400, "Invalid annotation source")
+			}
+			err = tx.QueryRowContext(ctx, analysisSQL, s.Project, from, to, zone.String(), q.Get("sentiment"), q.Get("kind"), q.Get("subject"), q.Get("main"), q.Get("sub"), (page-1)*25, q.Get("export") == "1", q.Get("source")).Scan(&data)
 		}
 		if err != nil {
 			return nil, err
@@ -162,10 +165,13 @@ func saveAnnotation(r *http.Request, tx *sql.Tx, s Scope, v annotationInput) (in
 	var version int
 	err = tx.QueryRowContext(ctx, `WITH chosen AS (
  SELECT id,main,sub FROM analysis_categories WHERE project_id=$1 AND id=$6 AND version=$7 AND enabled FOR SHARE
+ ), prior AS (
+ SELECT coalesce(max(version),0) AS latest, count(*) FILTER(WHERE source='manual') AS humans
+ FROM session_annotations WHERE project_id=$1 AND session_id=$2
  )
  INSERT INTO session_annotations(project_id,session_id,version,actor_id,evidence_id,category_id,main,sub,kind,subject,sentiment,reason)
- SELECT $1,$2,$3::int+1,$4,$5,id,main,sub,$8,$9,$10,$11 FROM chosen
- WHERE $3=(SELECT coalesce(max(version),0) FROM session_annotations WHERE project_id=$1 AND session_id=$2)
+ SELECT $1,$2,latest+1,$4,$5,id,main,sub,$8,$9,$10,$11 FROM chosen,prior
+ WHERE $3::int=latest OR ($3=0 AND humans=0)
  RETURNING version`, s.Project, id, v.Version, s.User, v.Evidence, v.Category, v.CategoryVersion, v.Kind, v.Subject, v.Sentiment, v.Reason).Scan(&version)
 	return version, err
 }
@@ -174,7 +180,7 @@ const analysisSQL = `
 WITH samples AS (
  SELECT s.id,s.started_at,s.closed_at,d.name AS customer,u.name AS agent,
  a.version,a.kind,a.subject,a.main,a.sub,a.sentiment,a.evidence_id,a.reason,
- actor.name AS reviewer,a.created_at AS annotated_at
+ a.source,a.provider,a.model,coalesce(actor.name,a.provider||' / '||a.model) AS reviewer,a.created_at AS annotated_at
  FROM chat_sessions s JOIN chat_conversations c ON (c.project_id,c.id)=(s.project_id,s.conversation_id)
  JOIN chat_contacts d ON (d.project_id,d.id)=(c.project_id,c.contact_id)
  LEFT JOIN users u ON u.id=s.assignee_id
@@ -186,6 +192,7 @@ WITH samples AS (
 ), stats AS (
  SELECT kind,subject,main,sub,grouping(kind,subject,main,sub) AS dimension,
  count(*) AS sessions,count(sentiment) AS analyzed,
+ count(*) FILTER(WHERE source='manual') AS manual,count(*) FILTER(WHERE source='ai') AS ai,
  count(*) FILTER(WHERE sentiment='positive') AS positive,
  count(*) FILTER(WHERE sentiment='neutral') AS neutral,
  count(*) FILTER(WHERE sentiment='negative') AS negative
@@ -197,6 +204,7 @@ WITH samples AS (
  SELECT * FROM samples WHERE ($5='' OR ($5='pending' AND sentiment IS NULL)
  OR ($5='analyzed' AND sentiment IS NOT NULL) OR sentiment=$5)
  AND ($6='' OR kind=$6) AND ($7='' OR subject=$7) AND ($8='' OR main=$8) AND ($9='' OR sub=$9)
+ AND ($12='' OR source=$12)
 ), shown AS (
  SELECT * FROM matched ORDER BY started_at DESC,id LIMIT (CASE WHEN $11::boolean THEN NULL ELSE 25 END)
  OFFSET (CASE WHEN $11 THEN 0 ELSE $10::int END)
@@ -213,8 +221,8 @@ SELECT jsonb_build_object('from',$2::date,'to',$3::date,'timezone',$4::text,'as_
 const analysisDetailSQL = `SELECT jsonb_build_object('id',s.id,'customer',d.name,'started_at',s.started_at,'closed_at',s.closed_at,
  'messages',coalesce((SELECT jsonb_agg(jsonb_build_object('id',m.id,'body',m.body,'author',m.author,'kind',m.kind,'created_at',m.created_at) ORDER BY m.seq)
  FROM chat_messages m WHERE m.project_id=s.project_id AND m.session_id=s.id AND m.kind IN ('incoming','outgoing')),'[]'),
- 'history',coalesce((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('actor',u.name) ORDER BY a.version)
- FROM session_annotations a JOIN users u ON u.id=a.actor_id WHERE a.project_id=s.project_id AND a.session_id=s.id),'[]'))
+ 'history',coalesce((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('actor',coalesce(u.name,a.provider||' / '||a.model)) ORDER BY a.version)
+ FROM session_annotations a LEFT JOIN users u ON u.id=a.actor_id WHERE a.project_id=s.project_id AND a.session_id=s.id),'[]'))
  FROM chat_sessions s JOIN chat_conversations c ON (c.project_id,c.id)=(s.project_id,s.conversation_id)
  JOIN chat_contacts d ON (d.project_id,d.id)=(c.project_id,c.contact_id)
  WHERE s.project_id=$1 AND s.id=$2 AND s.closed_at IS NOT NULL`
