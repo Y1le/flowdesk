@@ -55,6 +55,7 @@ const Diversion=pageComponent(()=>import('./Diversion.vue'))
 const Referrals=pageComponent(()=>import('./Referrals.vue'))
 const DataMigration=pageComponent(()=>import('./DataMigration.vue'))
 const OpenPlatform=pageComponent(()=>import('./OpenPlatform.vue'))
+const BusinessAPI=pageComponent(()=>import('./BusinessAPI.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -183,6 +184,7 @@ onBeforeUnmount(()=>count++)
   <Referrals v-else-if="page==='/share'"/>
   <DataMigration v-else-if="page==='/data-migration'"/>
   <OpenPlatform v-else-if="page==='/settings/openapi'"/>
+  <BusinessAPI v-else-if="page==='/ai-agent/business-api'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

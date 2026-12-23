@@ -59,6 +59,7 @@ Set-Location flowdesk
 | 团队 | 跨日班次、日历排班、上下线、忙碌原因、状态时长与操作审计 | [渠道绑定](docs/bindings.md) · [角色](docs/roles.md) · [排班](docs/shifts.md) · [忙碌](docs/busy.md) · [在线](docs/online.md) · [登录](docs/loginlog.md) · [操作](docs/audit.md) |
 | 项目积分 | 分项目账本、预占与结算、待支付订单逻辑、整笔退款冲正测试 | [计费规则](docs/billing.md) · [邀请与对账](docs/referrals.md) · [历史归档](docs/data-imports.md) |
 | 开放平台 | 项目密钥、授权查询、12 类订阅与回调重试 | [配置与验证](docs/open-platform.md) |
+| 业务 API 管理 | 公开 HTTPS 授权、参数校验、读写分离、逐笔批准、测试与调用记录 | [配置与验证](docs/business-api.md) |
 | 外部接入 | 33 个入口的分类、托管与支付 Go 接口、服务状态查询 | [联调样本与合作材料](docs/providers.md) |
 
 ### 进程与数据库

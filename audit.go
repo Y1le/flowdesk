@@ -19,6 +19,12 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"business_api.create":        {"ai", "创建业务接口", "Business API created"},
+	"business_api.update":        {"ai", "编辑业务接口", "Business API updated"},
+	"business_api.delete":        {"ai", "删除业务接口", "Business API deleted"},
+	"business_api.approve":       {"ai", "批准写入", "Write approved"},
+	"business_api.start":         {"ai", "开始调用", "Business call started"},
+	"business_api.finish":        {"ai", "结束调用", "Business call finished"},
 	"open.saved":                 {"team", "更新开放应用", "API app saved"},
 	"open.rotate":                {"team", "轮换应用密钥", "API keys rotated"},
 	"open.disable":               {"team", "停用开放应用", "API app disabled"},
