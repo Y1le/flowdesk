@@ -50,9 +50,14 @@ async function sync(){
  const seq=++refreshNo,id=key.value
  if(!id)return
  try{
+  if(!owner.value&&state.project.website_access===false){
+   await loadMe()
+   if(seq!==refreshNo||id!==key.value)return
+   if(state.project.website_access===false){recent.value=[];reminders.value=[];return}
+  }
   const [items,credits,due]=await Promise.all([projectApi('/conversations'),projectApi('/billing'),projectApi('/schedule/due')])
   if(seq===refreshNo&&id===key.value){state.balance=credits.balance;recent.value=items;reminders.value=due}
- }catch(e){if(id===key.value&&(e.status===401||e.status===403)){recent.value=[];reminders.value=[]}}
+ }catch(e){if(seq===refreshNo&&id===key.value&&(e.status===401||e.status===403)){recent.value=[];reminders.value=[];if(e.message==='Website access required'){state.project.website_access=false;state.project.widget_key='';state.selected='';panel.value=''}}}
 }
 function disconnect(){clearTimeout(timeout);if(socket){socket.onclose=null;socket.close();socket=null}}
 function connect(id){
@@ -69,6 +74,8 @@ onMounted(()=>{
  if(!widget){init();window.addEventListener('keydown',action);poll=setInterval(()=>{if(!document.hidden&&state.user)loadMe().then(sync).catch(()=>{})},30000)}
 })
 onUnmounted(()=>{disconnect();clearInterval(poll);window.removeEventListener('keydown',action)})
+const pendingQueue=computed(()=>owner.value?recent.value.filter(c=>c.status==='unassigned'&&!c.assignee_id):[])
+const needsWebsite=computed(()=>state.project?.website_access===false&&(path.value==='/home'||path.value==='/chat'||path.value==='/settings/team/lifecycle'||/^\/(customer|reports|channels)\//.test(path.value)))
 const unread=computed(()=>recent.value.filter(c=>c.unread&&!c.muted&&!c.archived))
 function see(c){state.selected=c.id;navigate('/chat')}
 async function copyID(){try{await navigator.clipboard.writeText(key.value);toast(t('已复制项目编号','Project ID copied'))}catch{toast(key.value)}}
@@ -90,7 +97,7 @@ const zones=Intl.supportedValuesOf('timeZone')
    <button class="finder" @click="open('search')"><i class="ri-search-line"></i><span>{{t('搜索','Search')}}</span><kbd>Ctrl+K</kbd></button>
    <BusyToggle :key="state.project.id"/>
    <button class="language" @click="lang" :title="t('切换英文','Switch to Chinese')"><i class="ri-translate-2"></i> {{ t('English','中文') }}</button>
-   <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length||reminders.length" class="dot"></small></button>
+   <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length||reminders.length||pendingQueue.length" class="dot"></small></button>
    <button class="profile-btn" @click="open('account')"><span class="avatar">{{initial}}<small :class="['dot',state.synced?'online':'']"></small></span>
     <span class="details">{{state.user.name}}<small>{{owner?t('超级管理员','Project owner'):t('客服','Agent')}}</small></span><i class="ri-arrow-down-s-line"></i>
    </button>
@@ -119,6 +126,7 @@ const zones=Intl.supportedValuesOf('timeZone')
    </aside>
    <main class="stage" :key="key">
     <div v-if="!allowed(path)" class="center-screen card">{{t('仅项目管理员可访问','Project owners only')}}</div>
+    <div v-else-if="needsWebsite" class="center-screen card"><p>{{t('尚未绑定网站客服渠道，请联系项目管理员。','Ask your project owner for website channel access.')}}</p></div>
     <Chat v-else-if="path==='/chat'"/>
     <MenuEditor v-else-if="path==='/menu-customization'"/>
     <Billing v-else-if="path==='/settings/team/subscription'"/>
@@ -158,6 +166,12 @@ const zones=Intl.supportedValuesOf('timeZone')
      <p v-if="!contacts.length&&!searchMatches.length" class="muted">{{t('没有匹配结果','No results')}}</p>
     </template>
     <template v-else>
+     <template v-if="pendingQueue.length">
+      <h3>{{t('网站客服待分配','Website queue')}} · {{pendingQueue.length}}</h3>
+      <p class="muted">{{t('客户仍在等待接入，可手动认领或检查渠道绑定。','Customers are waiting. Claim a conversation or check agent bindings.')}}</p>
+      <button class="pick" v-for="c in pendingQueue" :key="c.id" @click="see(c)">{{c.name}}<small>{{t('待分配','Unassigned')}}</small></button>
+      <button class="btn" @click="navigate('/settings/team/bind-agents')">{{t('绑定客服','Agent bindings')}}</button>
+     </template>
      <template v-if="reminders.length">
       <h3>{{t('日程提醒','Reminders')}} · {{reminders.length}}</h3>
       <button class="pick" v-for="reminder in reminders" :key="reminder.id" @click="state.scheduleFocus=reminder.id;navigate('/customer/schedule')">

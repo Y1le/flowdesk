@@ -84,11 +84,43 @@ func (a *App) scope(r *http.Request) (Scope, error) {
 	}
 	return s, e
 }
+func requiresWebsite(pattern string) bool {
+	_, tail, ok := strings.Cut(pattern, "/api/projects/{project}/")
+	if !ok {
+		return false
+	}
+	part, _, _ := strings.Cut(tail, "/")
+	switch part {
+	case "conversations", "contacts", "sessions", "schedule", "quality", "tags", "lifecycle", "reports", "orders", "tickets", "binding-targets", "views":
+		return true
+	}
+	return false
+}
+
+func (a *App) checkWebsite(r *http.Request, s Scope) error {
+	if s.Role == "owner" {
+		return nil
+	}
+	var allowed bool
+	if err := a.db.QueryRowContext(r.Context(), "SELECT website_access($1,$2)", s.Project, s.User).Scan(&allowed); err != nil {
+		return err
+	}
+	if !allowed {
+		return problem(403, "Website access required")
+	}
+	return nil
+}
+
 func (a *App) project(m *http.ServeMux, pattern string, fn func(*http.Request, Scope) (any, error)) {
 	a.public(m, pattern, func(r *http.Request) (any, error) {
 		s, e := a.scope(r)
 		if e != nil {
 			return nil, e
+		}
+		if requiresWebsite(pattern) {
+			if e = a.checkWebsite(r, s); e != nil {
+				return nil, e
+			}
 		}
 		return fn(r, s)
 	})
@@ -103,6 +135,7 @@ func (a *App) handler(static http.Handler) http.Handler {
 	a.automationRoutes(m)
 	a.campaignRoutes(m)
 	a.operations(m)
+	a.bindingRoutes(m)
 	a.issueRoutes(m)
 	a.socialRoutes(m)
 	a.alertRoutes(m)

@@ -46,6 +46,7 @@ const Efficiency=pageComponent(()=>import('./Efficiency.vue'))
 const Alerts=pageComponent(()=>import('./Alerts.vue'))
 const Social=pageComponent(()=>import('./Social.vue'))
 const Issues=pageComponent(()=>import('./Issues.vue'))
+const Bindings=pageComponent(()=>import('./Bindings.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -153,6 +154,7 @@ onBeforeUnmount(()=>count++)
   <Alerts v-else-if="page==='/reports/alert-panel'"/>
   <Social v-else-if="page==='/marketing/social-posts'"/>
   <Issues v-else-if="page==='/reports/issue-analysis'"/>
+  <Bindings v-else-if="page==='/settings/team/bind-agents'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

@@ -192,6 +192,8 @@ func TestChatClaimsAndIndependentReadState(t *testing.T) {
 	agent.Role = "agent"
 	_, err := a.db.Exec("INSERT INTO members(project_id,user_id,role) VALUES ($1,$2,'agent')", owner.Project, agent.User)
 	chatMust(t, err)
+	_, err = a.db.Exec("INSERT INTO website_bindings(project_id,user_id) VALUES($1,$2)", owner.Project, agent.User)
+	chatMust(t, err)
 	key, token := testChatVisitor(t, a, owner)
 	_, err = a.widgetPost(chatReq("", key, token, `{"client_id":"a","body":"one"}`))
 	chatMust(t, err)

@@ -62,7 +62,7 @@ func (a *App) listChats(r *http.Request, s Scope) (any, error) {
         JOIN members member ON (member.project_id,member.user_id)=(c.project_id,$2)
         JOIN chat_contacts d ON (d.project_id,d.id)=(c.project_id,c.contact_id)
         LEFT JOIN chat_reads p ON (p.project_id,p.conversation_id,p.user_id)=(c.project_id,c.id,$2)
-        WHERE c.project_id=$1 ORDER BY c.updated_at DESC,c.id`, s.Project, s.User)
+        WHERE c.project_id=$1 AND website_access($1,$2) ORDER BY c.updated_at DESC,c.id`, s.Project, s.User)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (a *App) history(ctx context.Context, project, id, actor string, visitor bo
             JOIN projects p ON p.id=v.project_id
             WHERE p.widget_enabled AND c.project_id=$1 AND c.id=$2 AND v.id=$3 AND v.expires_at>now())`
 	} else {
-		query += " AND EXISTS (SELECT FROM members WHERE project_id=$1 AND user_id=$3)"
+		query += " AND website_access($1,$3)"
 	}
 	rows, err := a.db.QueryContext(ctx, query+" ORDER BY seq", project, id, actor)
 	if err != nil {

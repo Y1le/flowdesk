@@ -23,21 +23,22 @@ const scopeIsActive = () => !disposed && state.project?.id === projectID
 let disposed = false
 let interval
 let fetchNo = 0
-let membersLoaded = false
+const eligible=ref([])
+const targets=computed(()=>members.value.filter(member=>eligible.value.includes(member.id)))
 
 async function refresh(manual = false) {
   if (!scopeIsActive()) return
   const n = ++fetchNo
   try {
-    const [rows, staff] = await Promise.all([
+    const [rows, staff, ids] = await Promise.all([
       projectApi('/conversations'),
-      !membersLoaded || manual ? projectApi('/members').catch(() => null) : null,
+      projectApi('/members'),projectApi('/binding-targets'),
     ])
     if (!scopeIsActive() || n !== fetchNo) return
     conversations.value = rows || []
     if (staff) {
       members.value = staff
-      membersLoaded = true
+      eligible.value=ids
     }
     loaded.value = true
     error.value = ''
@@ -102,7 +103,7 @@ onBeforeUnmount(() => {
     <ChatList ref="list" :conversations="conversations" :selected="selectedID" :members="members"
               :loaded="loaded" :error="error" @select="select" @refresh="refresh(true)"
               @test="dialog='test'; copied=false" />
-    <ChatThread v-if="active" :key="active.id" :item="active" :members="members" :drafts="drafts"
+    <ChatThread v-if="active" :key="active.id" :item="active" :members="targets" :drafts="drafts"
                 :drawer="drawer" :preview="!!dialog"
                 @change="refresh()" @back="drawer=true" @deselect="selectedID=''" />
     <div v-else class="welcome">

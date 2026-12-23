@@ -16,6 +16,7 @@ func TestLifecycleStages(t *testing.T) {
 		chatMust(t, e)
 	}
 	_, e := a.db.Exec("INSERT INTO members(project_id,user_id,role) VALUES($1,$2,'agent')", owner.Project, peer.User)
+	grantTestWebsite(t, a, owner.Project, peer.User)
 	chatMust(t, e)
 	mux := http.NewServeMux()
 	a.lifecycleRoutes(mux)

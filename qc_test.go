@@ -21,6 +21,7 @@ func TestQualityWorkflow(t *testing.T) {
 	admin, agent := newID()+newID(), newID()+newID()
 	exec("INSERT INTO auth_sessions VALUES($1,$2,now()+interval '1 hour'),($3,$4,now()+interval '1 hour')", sum(admin), owner.User, sum(agent), peer.User)
 	exec("INSERT INTO members VALUES($1,$2,'agent')", owner.Project, peer.User)
+	grantTestWebsite(t, a, owner.Project, peer.User)
 	for _, s := range []Scope{owner, peer} {
 		exec("UPDATE projects SET timezone='America/New_York' WHERE id=$1", s.Project)
 		exec("INSERT INTO chat_contacts(project_id,id,name) VALUES($1,'c','Visitor')", s.Project)

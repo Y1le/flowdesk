@@ -38,6 +38,7 @@ func TestScheduleVisibilityRemindersAndLifecycle(t *testing.T) {
 		}
 	}
 	run("INSERT INTO members VALUES ($1,$2,'agent'),($1,$3,'agent')", owner.Project, agent.User, peer.User)
+	grantTestWebsite(t, a, owner.Project, agent.User, peer.User)
 	run("INSERT INTO chat_contacts(project_id,id,name) VALUES($1,'c','Ada'),($2,'c','Bob')", owner.Project, other.Project)
 	run("INSERT INTO chat_conversations(project_id,id,contact_id) VALUES($1,'here','c'),($2,'there','c')", owner.Project, other.Project)
 	tokens := map[string]string{}

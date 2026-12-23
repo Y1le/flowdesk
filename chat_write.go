@@ -161,6 +161,11 @@ func (c *chatThread) post(p chatPost) (chatMessage, bool, error) {
 	if err != nil {
 		return old, false, err
 	}
+	if p.Kind == "incoming" && c.status == "unassigned" {
+		if _, err = c.routeWebsite(); err != nil {
+			return old, false, err
+		}
+	}
 	if p.Kind == "outgoing" {
 		if _, err = c.tx.Exec(`UPDATE chat_sessions SET first_reply_at=$4
             WHERE project_id=$1 AND conversation_id=$2 AND id=$3 AND first_reply_at IS NULL`,
@@ -179,7 +184,7 @@ func (c *chatThread) post(p chatPost) (chatMessage, bool, error) {
 
 func (c *chatThread) lockMember(id string, name, role *string, status int) error {
 	err := c.tx.QueryRow(`SELECT u.name,m.role FROM members m JOIN users u ON m.user_id=u.id
-            WHERE m.project_id=$1 AND m.user_id=$2 FOR SHARE OF m`, c.scope.Project, id).Scan(name, role)
+            WHERE m.project_id=$1 AND m.user_id=$2 AND website_access($1,$2) FOR SHARE OF m`, c.scope.Project, id).Scan(name, role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return problem(status, "Member not found")
 	}
@@ -193,6 +198,11 @@ func (a *App) staffCommand(r *http.Request, s Scope, target string, fn func(*cha
 	}
 	defer tx.Rollback()
 	c := chatThread{tx: tx, scope: s, id: r.PathValue("id")}
+	// A binding change takes the project write lock before releasing active chats.
+	var project string
+	if err = tx.QueryRowContext(r.Context(), "SELECT id FROM projects WHERE id=$1 FOR SHARE", s.Project).Scan(&project); err != nil {
+		return nil, err
+	}
 	// Removal clears assignments after deletion, so use the same lock order:
 	// membership first, conversation second. Keep both actor and target valid.
 	if err = c.lockMember(s.User, &c.author, &c.scope.Role, 403); err != nil {

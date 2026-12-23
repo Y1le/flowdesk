@@ -190,7 +190,7 @@ func (a *App) me(r *http.Request) (any, error) {
 	if e = a.db.QueryRowContext(r.Context(), "SELECT email,name,sandbox FROM users WHERE id=$1", uid).Scan(&email, &name, &demo); e != nil {
 		return nil, e
 	}
-	rows, e := a.db.QueryContext(r.Context(), `SELECT p.id,p.name,p.timezone,p.widget_key,p.widget_enabled,m.role,p.tenant_id FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=$1 ORDER BY p.created_at,p.id`, uid)
+	rows, e := a.db.QueryContext(r.Context(), `SELECT p.id,p.name,p.timezone,p.widget_key,p.widget_enabled,m.role,p.tenant_id,website_access(p.id,m.user_id) FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=$1 ORDER BY p.created_at,p.id`, uid)
 	if e != nil {
 		return nil, e
 	}
@@ -198,11 +198,14 @@ func (a *App) me(r *http.Request) (any, error) {
 	projects := []result{}
 	for rows.Next() {
 		var id, title, tz, key, role, tenant string
-		var enabled bool
-		if e = rows.Scan(&id, &title, &tz, &key, &enabled, &role, &tenant); e != nil {
+		var enabled, website bool
+		if e = rows.Scan(&id, &title, &tz, &key, &enabled, &role, &tenant, &website); e != nil {
 			return nil, e
 		}
-		projects = append(projects, result{"id": id, "name": title, "timezone": tz, "role": role, "widget_key": key, "widget_enabled": enabled, "tenant_id": tenant})
+		if !website {
+			key = ""
+		}
+		projects = append(projects, result{"website_access": website, "id": id, "name": title, "timezone": tz, "role": role, "widget_key": key, "widget_enabled": enabled, "tenant_id": tenant})
 	}
 	return result{"user": result{"id": uid, "email": email, "name": name, "sandbox": demo}, "projects": projects}, rows.Err()
 }

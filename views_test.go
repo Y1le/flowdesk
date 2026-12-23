@@ -22,6 +22,7 @@ func TestChatViewSharing(t *testing.T) {
 	}
 	add := func(who Scope) {
 		exec("INSERT INTO members(project_id,user_id,role) VALUES($1,$2,'agent')", owner.Project, who.User)
+		grantTestWebsite(t, a, owner.Project, who.User)
 	}
 	call := func(p Scope, method, path string, body any, want int) string {
 		t.Helper()

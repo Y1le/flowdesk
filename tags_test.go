@@ -17,6 +17,7 @@ func TestTagCatalog(t *testing.T) {
 	run := func(q string, args ...any) { t.Helper(); _, err := a.db.Exec(q, args...); chatMust(t, err) }
 	run("INSERT INTO auth_sessions VALUES($1,$2,now()+interval '1 hour')", sum(session), one.User)
 	run("INSERT INTO members VALUES($1,$2,'agent')", two.Project, one.User)
+	grantTestWebsite(t, a, two.Project, one.User)
 	call := func(project, method, path, body string, status int, out any) {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/projects/"+project+"/tags"+path, strings.NewReader(body))

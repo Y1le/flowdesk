@@ -76,9 +76,16 @@ try {
   const agentItems = availableSections().flatMap(group=>group.items)
   assert(agentItems.find(item=>item.path==='/customer/list').paths.includes('/settings/team/lifecycle'))
   assert(!agentItems.some(item=>item.paths.includes('/marketing/broadcast')))
-  for (const path of ['/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
+  for (const path of ['/settings/team/bind-agents','/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
+  }
+  state.project.website_access=false
+  for(const route of ['/chat','/customer/list','/customer/orders','/customer/sessions','/channels/plugin','/reports/overview']){
+    state.route=route
+    const page=await renderToString(createSSRApp(App))
+    assert(page.includes('Ask your project owner for website channel access.'),route)
+    assert(!page.includes('embed.js'),route)
   }
   console.log(count+' bilingual route renders passed')
 } finally {

@@ -76,6 +76,7 @@ func TestReceptionHistory(t *testing.T) {
 		t.Fatal("missing open segment")
 	}
 	_, err = a.db.Exec("INSERT INTO members VALUES($1,$2,'agent')", s.Project, peer.User)
+	grantTestWebsite(t, a, s.Project, peer.User)
 	chatMust(t, err)
 	for i, target := range []string{peer.User, s.User} {
 		row := testChatRows(t, a, s)[0]
