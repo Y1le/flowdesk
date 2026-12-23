@@ -5,6 +5,10 @@ import {saveCsv} from './chatCommon'
 
 const channel=computed(()=>state.route==='/reports/channel')
 const report=ref(),loading=ref(false),from=ref(''),to=ref(''),metric=ref('new_customers'),attribute=ref('country')
+const account=ref('')
+const accounts=computed(()=>(report.value?.accounts||[]).filter(a=>!account.value || a.id===account.value))
+const accountName=a=>(({website:t('网站客服','Website chat'),whatsapp:'WhatsApp',whatsapp_api:'WhatsApp API',line:'LINE'})[a.channel]||a.channel)+' · '+a.name+(a.deleted?t('（已删除）',' (deleted)'):'')
+const noSegments=computed(()=>channel.value && accounts.value.length>0 && accounts.value.every(a=>!a.segmented))
 const metrics=computed(()=>[
  ['customers',t('总接待客户数','Customers')],
  ['new_customers',t('接待新客','New customers')],
@@ -19,10 +23,11 @@ const labels=computed(()=>channel.value?metrics.value:performance.value)
 const trendMax=computed(()=>Math.max(1,...(report.value?.days||[]).map(d=>d[metric.value])))
 const locations=computed(()=>(report.value?.locations||[]).filter(item=>item.field_key===attribute.value))
 const fields=computed(()=>[['country',t('国家','Country')],['language',t('语言','Language')]])
-const agentName=row=>row.agent||t('未分配','Unassigned')
+const agentName=row=>row.agent||(channel.value?t('未分配或无归属记录','Unassigned or unattributed'):t('未分配','Unassigned'))
 const stamp=computed(()=>report.value?report.value.from+' – '+report.value.to+' · '+report.value.timezone:'')
 const rate=(num,den)=>den?(100*num/den).toFixed(1)+'%':'—'
 function formatted(row,key) {
+ if(noSegments.value && key.endsWith('_returns'))return '—'
  if(key==='closure')return rate(row.closed,row.sessions)
  if(key==='rating')return row.rated?row.rating+' / 5':'—'
  return row[key]??'—'
@@ -30,10 +35,13 @@ function formatted(row,key) {
 let serial=0
 async function load(reset=false) {
  const id=++serial
- if(reset){from.value='';to.value='';report.value=null}
+ if(reset){from.value='';to.value='';account.value='';report.value=null}
  loading.value=true
  try {
-  const data=await projectApi('/reports/dashboard'+(from.value?'?from='+from.value+'&to='+to.value:''))
+  const params=new URLSearchParams()
+  if(from.value){params.set('from',from.value);params.set('to',to.value)}
+  if(channel.value){params.set('mode','channel');params.set('account',account.value)}
+  const data=await projectApi('/reports/dashboard?'+params)
   if(id!==serial)return
   report.value=data
   from.value=data.from;to.value=data.to
@@ -44,10 +52,11 @@ function download(){
  const values=row=>labels.value.map(([key])=>formatted(row,key))
  saveCsv('report-'+r.from+'-'+r.to,[
   [stamp.value,...labels.value.map(([,name])=>name)],
-  [t('网站客服','Website chat'),...values(r.total)],
+  [channel.value?t('合计','Total'):t('网站客服','Website chat'),...values(r.total)],
+  ...accounts.value.map(row=>[accountName(row),...values(row)]),
   ...r.agents.map(row=>[agentName(row),...values(row)]),
   [],[t('日期','Date'),...metrics.value.map(([,name])=>name)],
-  ...r.days.map(row=>[row.day,...metrics.value.map(([key])=>row[key])])
+  ...r.days.map(row=>[row.day,...metrics.value.map(([key])=>formatted(row,key))])
  ])
 }
 watch(()=>[state.project.id,state.project.timezone,state.route],()=>load(true),{immediate:true})
@@ -56,6 +65,10 @@ onBeforeUnmount(()=>serial++)
 <template>
  <section class="board">
   <form class="hrow" @submit.prevent="load()">
+   <select v-if="channel" v-model="account" :aria-label="t('选择渠道账号','Filter channel account')" class="field" :disabled="loading" @change="load()">
+    <option value="">{{t('全部渠道账号','All channel accounts')}}</option>
+    <option v-for="a in report?.accounts" :key="a.id" :value="a.id">{{accountName(a)}}</option>
+   </select>
    <input class="field" type="date" required :aria-label="t('开始时间','From')" v-model="from" :max="to">
    <span>–</span>
    <input class="field" type="date" required :aria-label="t('结束时间','To')" v-model="to" :min="from">
@@ -63,20 +76,23 @@ onBeforeUnmount(()=>serial++)
    <button class="btn" v-if="channel" type="button" @click="load()" :disabled="loading">{{t('重算历史数据','Recalculate')}}</button>
    <button class="btn" :disabled="!report||loading" type="button" @click="download">{{t('导出报告','Export')}}</button>
   </form>
-  <span class="muted">{{t('数据按会话创建时间归属统计','Grouped by session start')}} · {{stamp}}</span>
+  <span class="muted">{{channel?t('网站按接待开始时间，外部账号按收到消息时间统计。回聊只计有重开记录的网站。','Website reception starts and incoming channel messages. Reopens require website session history.'):t('数据按会话创建时间归属统计','Grouped by session start')}} · {{stamp}}</span>
   <p v-if="loading" role="status">{{t('计算中…','Calculating…')}}</p>
   <p v-else-if="!report" role="alert">{{t('读取失败，请检查日期范围。','Check the date range and retry.')}}</p>
   <template v-if="report">
    <div v-if="channel" class="stats-grid">
     <button v-for="[key,label] in metrics" :key="key" class="card metric" :class="{picked:metric===key}" @click="metric=key">
-     <span>{{label}}</span><b>{{report.total[key]}}</b>
+     <span>{{label}}</span><b>{{formatted(report.total,key)}}</b>
     </button>
    </div>
    <article class="card">
     <h3>{{channel?t('社媒账号统计','Channel accounts'):t('客服效率看板','Service performance')}}</h3>
     <div class="wrap"><table>
      <thead><tr><th>{{t('渠道','Channel')}}</th><th v-for="[key,label] in labels" :key="key">{{label}}</th></tr></thead>
-     <tbody><tr><td>{{t('网站客服','Website chat')}} · {{state.project.name}}</td><td v-for="[key] in labels" :key="key">{{formatted(report.total,key)}}</td></tr></tbody>
+     <tbody v-if="channel">
+      <tr v-for="a in accounts" :key="a.id"><td>{{accountName(a)}}</td><td v-for="[key] in labels" :key="key">{{formatted(a,key)}}</td></tr>
+     </tbody>
+     <tbody v-else><tr><td>{{t('网站客服','Website chat')}} · {{state.project.name}}</td><td v-for="[key] in labels" :key="key">{{formatted(report.total,key)}}</td></tr></tbody>
     </table></div>
    </article>
    <div class="charts">
@@ -86,8 +102,8 @@ onBeforeUnmount(()=>serial++)
       <option v-for="[key,label] in metrics" :key="key" :value="key">{{label}}</option>
      </select>
      <div class="trend">
-      <div v-for="d in report.days" :key="d.day" :title="d.day+' · '+d[metric]">
-       <b>{{d[metric]}}</b><i :style="{height:Math.round(90*d[metric]/trendMax)+'px'}"></i>
+      <div v-for="d in report.days" :key="d.day" :title="d.day+' · '+formatted(d,metric)">
+       <b>{{formatted(d,metric)}}</b><i :style="{height:Math.round(90*d[metric]/trendMax)+'px'}"></i>
        <small>{{d.day.slice(5)}}</small>
       </div>
      </div>
@@ -118,7 +134,7 @@ onBeforeUnmount(()=>serial++)
      <tbody><tr v-for="row in report.agents" :key="row.assignee_id"><td>{{agentName(row)}}</td><td v-for="[key] in labels" :key="key">{{formatted(row,key)}}</td></tr></tbody>
     </table></div>
     <p v-if="!report.agents.length" class="muted">{{t('暂无数据','No data')}}</p>
-    <small class="muted">{{t('按接待段的最后负责人分组。客户在各组内独立去重。','Grouped by final assignee. Contacts are deduplicated within each group.')}}</small>
+    <small class="muted">{{channel?t('按账号分别去重。附加站点历史段按最后人工回复归属，缺少归属证据的记录单列。','Customers are counted per account. Closed additional site sessions use the last human reply. Missing assignments are grouped separately.'):t('按接待段的最后负责人分组。客户在各组内独立去重。','Grouped by final assignee. Contacts are deduplicated within each group.')}}</small>
    </article>
   </template>
  </section>

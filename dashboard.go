@@ -34,7 +34,15 @@ func (a *App) dashboardReport(r *http.Request, s Scope) (any, error) {
 		return nil, problem(400, "Invalid date range")
 	}
 	var data json.RawMessage
-	err = tx.QueryRowContext(ctx, dashboardSQL, s.Project, from, to, zone.String()).Scan(&data)
+	if q.Get("mode") == "channel" {
+		account := q.Get("account")
+		if !chatText(account, 128) {
+			return nil, problem(400, "Invalid account")
+		}
+		err = tx.QueryRowContext(ctx, channelDashboardSQL, s.Project, from, to, zone.String(), account).Scan(&data)
+	} else {
+		err = tx.QueryRowContext(ctx, dashboardSQL, s.Project, from, to, zone.String()).Scan(&data)
+	}
 	if err != nil {
 		return nil, err
 	}

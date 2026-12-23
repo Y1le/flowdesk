@@ -324,7 +324,7 @@ func TestSampleWorkspaceIntegrity(t *testing.T) {
 		{"analysis-ai", "配送时效"}, {"channel-bot", "LINE 咨询"}, {"appstore", `"catalog"`},
 		{"business-api", "order_lookup"}, {"open-platform", "订单同步示例"}, {"hosted-accounts", "WhatsApp 售后"},
 		{"hosted-accounts", "LINE 咨询"}, {"hosting", `"eligible":true`}, {"whatsapp", "Mina"},
-		{"reports", `"contacts":8`}, {"reports/dashboard", `"visitor_returns":1`}, {"reports/service", `"ratings":3`},
+		{"reports", `"contacts":8`}, {"reports/dashboard", `"visitor_returns":1`}, {"reports/dashboard?mode=channel", "LINE 咨询"}, {"reports/dashboard?mode=channel", `"visitor_returns":null`}, {"reports/service", `"ratings":3`},
 		{"reports/service?mode=workload", "陈晨"}, {"reports/customers", "方禾"}, {"reports/social-accounts", `"available":false`},
 		{"reports/hosting", `"cost":"48"`}, {"reports/ai-efficiency", `"classification_seconds":90`},
 		{"reports/alerts", `"unassigned"`}, {"reports/digests", `"kind":"custom"`}, {"reports/digests/schedule", `"enabled":true`},
