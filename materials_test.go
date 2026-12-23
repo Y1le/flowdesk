@@ -14,6 +14,62 @@ import (
 	"testing"
 )
 
+func TestMaterialBatchAtomicity(t *testing.T) {
+	a := testApp(t)
+	a.sandbox = true
+	srv := httptest.NewServer(a.handler(nil))
+	defer srv.Close()
+	owner, agent := newAPITester(t, srv.URL), newAPITester(t, srv.URL)
+	for _, u := range []apiTester{owner, agent} {
+		u.request("POST", "/api/auth/sandbox", result{}, nil, 200)
+	}
+	var me testIdentity
+	owner.request("GET", "/api/me", nil, &me, 200)
+	p := "/api/projects/" + me.Projects[0].ID
+	root := p + "/materials"
+	var token struct{ Token string }
+	owner.request("POST", p+"/invites", result{}, &token, 200)
+	agent.request("POST", "/api/invites/accept", token, nil, 200)
+	var items []result
+	for _, name := range []string{"Returns", "Orders"} {
+		var item struct{ ID string }
+		owner.request("POST", root, result{"name": name, "filename": "demo.txt", "size": 5}, &item, 200)
+		owner.request("PUT", root+"/"+item.ID+"/chunk", result{"offset": 0, "data": []byte("Hello")}, nil, 200)
+		items = append(items, result{"id": item.ID, "version": 1, "text": name + " approved"})
+	}
+	batch := root + "/batch"
+	publish := result{"action": "sync", "library": "Help", "items": items}
+	agent.request("POST", batch, publish, nil, 403)
+	owner.request("POST", "/api/projects/"+me.Projects[1].ID+"/materials/batch", publish, nil, 409)
+	owner.request("POST", batch, result{"action": "sync", "library": "Help", "items": []result{items[0], items[0]}}, nil, 400)
+	items[1]["version"] = 2
+	owner.request("POST", batch, publish, nil, 409)
+	var kb struct{ Total int }
+	owner.request("GET", p+"/knowledge", nil, &kb, 200)
+	if kb.Total != 0 {
+		t.Fatal("partial publication")
+	}
+	items[1]["version"] = 1
+	owner.request("POST", batch, publish, nil, 200)
+	owner.request("POST", batch, publish, nil, 409)
+	var count struct{ Total int }
+	remove := result{"action": "delete", "items": items}
+	items[0]["version"] = 2
+	owner.request("POST", batch, remove, nil, 409)
+	owner.request("GET", root, nil, &count, 200)
+	if count.Total != 2 {
+		t.Fatal("partial deletion")
+	}
+	items[1]["version"] = 2
+	agent.request("POST", batch, remove, nil, 403)
+	owner.request("POST", batch, remove, nil, 200)
+	owner.request("GET", root, nil, &count, 200)
+	owner.request("GET", p+"/knowledge", nil, &kb, 200)
+	if count.Total != 0 || kb.Total != 2 {
+		t.Fatal("batch deletion must retain approved documents", count, kb)
+	}
+}
+
 func TestMaterialUploadAccessAndSync(t *testing.T) {
 	a := testApp(t)
 	a.sandbox = true

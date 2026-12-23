@@ -6,6 +6,9 @@ const root = '/materials'
 const owner = computed(() => state.project?.role === 'owner')
 const data = ref({items:[],categories:[],libraries:[],total:0})
 const category = ref(''), kind = ref(''), query = ref(''), page = ref(1)
+const picked = ref([])
+const selected = computed(() => data.value.items.filter(row => picked.value.includes(row.id)))
+const all = computed(() => !!data.value.items.length && selected.value.length === data.value.items.length)
 const action = ref(''), draft = ref({}), file = ref(null), busy = ref(false)
 const progress = ref(0), error = ref(''), notice = ref('')
 const types = computed(() => ({image:t('图片','Image'),video:t('视频','Video'),file:t('文件','File')}))
@@ -41,6 +44,7 @@ async function run(fn) {
 async function load(valid,next=1) {
   const res = await projectApi(root+'?'+applied+'&page='+next)
   if (!valid()) return
+  picked.value = []
   data.value = res
   page.value = next
 }
@@ -56,6 +60,7 @@ function search() {
 }
 function reset() {
   epoch++
+  picked.value = []
   close()
   busy.value = false
   data.value = {items:[],categories:[],libraries:[],total:0}
@@ -67,6 +72,14 @@ function open(mode,row={}) {
   notice.value = ''
   action.value = mode
   draft.value = {name:'',description:'',category:category.value.slice(1),...row,delete_knowledge:false}
+}
+function batch(mode) {
+  const rows = selected.value
+  const shared = rows[0]?.library
+  open(mode,{
+    library:shared && rows.every(row => row.library === shared) ? shared : '',
+    items:rows.map(({id,name,version,description,library}) => ({id,name,version,text:description,library}))
+  })
 }
 function chooseFile(event) {
   const selected = event.target.files?.[0]
@@ -130,6 +143,18 @@ function save() {
     const fields = {name,description,category:group}
     const endpoint = root+'/'+id
     switch(action.value) {
+      case 'batchSync':
+      case 'batchDelete': {
+        const sync = action.value === 'batchSync'
+        const items = draft.value.items.map(({id,version,text}) => sync ? {id,version,text} : {id,version})
+        const payload = {action:sync ? 'sync' : 'delete',items,library}
+        if (new Blob([JSON.stringify(payload)]).size > 1048576) {
+          error.value = t('本批内容超过 1 MiB，请分批提交。','Batch exceeds 1 MiB. Split the selection.')
+          return
+        }
+        await projectApi(root+'/batch','POST',payload)
+        break
+      }
       case 'upload': await upload(valid,fields); break
       case 'edit': await projectApi(endpoint,'PATCH',{...fields,version}); break
       case 'delete': await projectApi(endpoint,'DELETE',{version,delete_knowledge}); break
@@ -174,6 +199,21 @@ onBeforeUnmount(()=>epoch++)
         <small>{{t('所有项目成员都可下载。请勿上传密钥、凭证或客户隐私数据。','All project members can download these files. Exclude keys, credentials and personal data.')}}</small>
         <progress v-if="busy && action==='upload'" :value="progress" max="100"></progress>
       </template>
+      <template v-else-if="action==='batchSync'">
+        <b>{{t('批量同步到知识库','Publish selected materials')}} · {{draft.items.length}}</b>
+        <p>{{t('请逐项核对文本。仅发布下方文字，关联的文档会更新到所选知识库。任一版本冲突则整批取消。','Review each text. Only this text will be published. Linked documents move to the chosen library. A conflict cancels the entire batch.')}}</p>
+        <label>{{t('知识库名称','Library')}}<input class="field" list="material-libraries" v-model.trim="draft.library" maxlength="64" required></label>
+        <datalist id="material-libraries"><option v-for="lib in data.libraries" :key="lib" :value="lib"></option></datalist>
+        <label v-for="item in draft.items" :key="item.id">
+          <span>{{item.name}} <small v-if="item.library">{{t('当前知识库','Current library')}} · {{item.library}}</small></span>
+          <textarea class="field" v-model.trim="item.text" :disabled="busy" maxlength="16000" rows="3" required></textarea>
+        </label>
+      </template>
+      <template v-else-if="action==='batchDelete'">
+        <b>{{t('确认批量删除素材','Delete selected materials')}} · {{draft.items.length}}</b>
+        <ul><li v-for="item in draft.items" :key="item.id">{{item.name}}</li></ul>
+        <p>{{t('删除不可撤销。已同步的知识库文档和历史版本将保留。','Deletion is permanent. Published documents and their versions will be kept.')}}</p>
+      </template>
       <template v-else-if="action==='sync'">
         <b>{{t('同步到知识库','Publish to knowledge base')}} · {{draft.name}}</b>
         <p>{{t('只发布下方确认的文本，保存后立即可检索。图片、视频和 PDF 需手动整理内容。','Only the approved text below becomes searchable. Enter summaries manually for images, videos and PDFs.')}}</p>
@@ -188,7 +228,7 @@ onBeforeUnmount(()=>epoch++)
       </template>
       <p v-else>{{t('解除关联会保留知识库文档。下次同步将新建文档。','Unlinking keeps the knowledge document. The next sync creates a new one.')}}</p>
       <div class="hrow">
-        <button class="btn primary" :disabled="busy || action==='upload' && !file">{{action==='delete'?t('确认删除','Confirm delete'):action==='sync'?t('确认发布','Publish'):t('确认','Confirm')}}</button>
+        <button class="btn primary" :disabled="busy || action==='upload' && !file">{{['delete','batchDelete'].includes(action)?t('确认删除','Confirm delete'):['sync','batchSync'].includes(action)?t('确认发布','Publish'):t('确认','Confirm')}}</button>
         <button type="button" class="btn" :disabled="busy" @click="close">{{t('取消','Cancel')}}</button>
       </div>
     </form>
@@ -205,6 +245,13 @@ onBeforeUnmount(()=>epoch++)
         <input type="search" v-model="query" class="field" maxlength="160" :placeholder="t('搜索名称或描述','Name or description')">
         <button class="btn" :disabled="busy">{{t('查询','Search')}}</button>
       </form>
+      <div class="hrow batch" v-if="owner">
+        <label class="tick"><input type="checkbox" :checked="all" :indeterminate="!!selected.length && !all" :disabled="busy || !data.items.length" @change="picked=$event.target.checked ? data.items.map(row=>row.id) : []">{{t('全选本页','Select page')}}</label>
+        <span>{{t('已选','Selected')}} {{selected.length}} / {{data.total}}</span>
+        <button class="btn" :disabled="busy || !selected.length || selected.some(row=>row.conflict)" @click="batch('batchSync')">{{t('同步到知识库','Sync to library')}}</button>
+        <button class="btn danger" :disabled="busy || !selected.length" @click="batch('batchDelete')">{{t('批量删除','Delete selected')}}</button>
+        <small v-if="selected.some(row=>row.conflict)">{{t('请先处理已变更的知识文档。','Resolve changed documents first.')}}</small>
+      </div>
       <div class="scroll">
         <table>
           <thead><tr>
@@ -213,7 +260,7 @@ onBeforeUnmount(()=>epoch++)
           </tr></thead>
           <tbody>
             <tr v-for="row in data.items" :key="row.id">
-              <td><strong>{{row.name}}</strong><small>{{row.filename}}</small>
+              <td><label class="tick"><input v-if="owner" type="checkbox" :disabled="busy" v-model="picked" :value="row.id"><strong>{{row.name}}</strong></label><small>{{row.filename}}</small>
                 <small v-if="row.knowledge_id">{{row.conflict?t('知识文档已变更','Linked document changed'):row.library}}</small>
               </td>
               <td>{{row.category || t('未分类','Uncategorized')}}</td><td>{{types[row.kind]}}</td><td>{{row.format.toUpperCase()}}</td>
@@ -245,7 +292,9 @@ onBeforeUnmount(()=>epoch++)
 <style scoped>
 .materials { min-width:0; font-size:14px; color:#32435b; overflow-wrap:anywhere }
 h3 { margin:0 auto 0 0 }
-header,.filters { margin-bottom:16px }
+header,.filters,.batch { margin-bottom:16px; flex-wrap:wrap }
+.batch { color:#52647d; font-size:13px }
+.tick input { accent-color:#2563eb }
 .editor { display:grid; max-width:720px; gap:14px }
 label { display:grid; gap:6px; min-width:0 }
 .tick { display:flex; align-items:center }
