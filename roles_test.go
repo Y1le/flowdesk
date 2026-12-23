@@ -63,20 +63,28 @@ func TestRoleAssignmentAndExport(t *testing.T) {
 	agent.request("POST", root, result{}, nil, 403)
 	owner.request("POST", root, result{"name": "owner"}, nil, 400)
 	owner.request("POST", root, result{"name": "Support", "role": "owner"}, nil, 400)
-	owner.request("POST", root, result{"name": "Support", "export_contacts": true, "export_sessions": false}, nil, 200)
+	owner.request("POST", root, result{"name": "Support", "type": "system"}, nil, 400)
+	owner.request("POST", root, result{"name": "Support", "description": strings.Repeat("界", 257)}, nil, 400)
+	owner.request("POST", root, result{"name": "Support", "description": " 售后客户导出 ", "export_contacts": true, "export_sessions": false}, nil, 200)
 	owner.request("POST", root, result{"name": "support"}, nil, 409)
 	var listing struct {
 		Roles []struct {
-			ID      string
-			Version int
+			ID, Type, Description string
+			CreatedAt             string `json:"created_at"`
+			Version               int
 		}
-		Members []struct{ ID string }
+		ProjectCreatedAt string `json:"project_created_at"`
+		Members          []struct{ ID string }
 	}
 	owner.request("GET", root, nil, &listing, 200)
 	if len(listing.Roles) != 1 || len(listing.Members) != 2 {
 		t.Fatal("missing roles or members")
 	}
 	role := listing.Roles[0].ID
+	created := listing.Roles[0].CreatedAt
+	if created == "" || listing.ProjectCreatedAt == "" || listing.Roles[0].Type != "custom" || listing.Roles[0].Description != "售后客户导出" {
+		t.Fatalf("missing role details: %+v", listing)
+	}
 	assignment := result{"role_id": role, "version": 0, "role_version": 1}
 	owner.request("PUT", root+"/members/"+s.User, assignment, nil, 403)
 	owner.request("PATCH", other+"/roles/"+role, result{"name": "Changed", "version": 1}, nil, 409)
@@ -99,6 +107,10 @@ func TestRoleAssignmentAndExport(t *testing.T) {
 	agent.request("POST", contactPath, result{"ids": []string{c.ContactID, c.ContactID}}, nil, 404)
 	agent.request("POST", sessionPath, sessions, nil, 403)
 	owner.request("PATCH", root+"/"+role, result{"name": "Chat", "version": 1, "export_sessions": true}, nil, 200)
+	owner.request("GET", root, nil, &listing, 200)
+	if listing.Roles[0].CreatedAt != created || listing.Roles[0].Description != "售后客户导出" {
+		t.Fatal("editing permissions lost role metadata")
+	}
 	perms(agent, true, false, true)
 	agent.request("POST", contactPath, contacts, nil, 403)
 	agent.request("POST", sessionPath, sessions, &resultBody, 200)
@@ -116,7 +128,12 @@ func TestRoleAssignmentAndExport(t *testing.T) {
 	owner.request("PUT", member, result{"version": 2, "role_id": role, "role_version": 1}, nil, 409)
 	owner.request("PUT", member, result{"version": 2, "role_id": role, "role_version": 2}, nil, 200)
 	owner.request("DELETE", root+"/"+role, result{"version": 1}, nil, 409)
-	owner.request("DELETE", root+"/"+role, result{"version": 2}, nil, 200)
+	owner.request("PATCH", root+"/"+role, result{"name": "Chat", "version": 2, "description": "", "export_sessions": true}, nil, 200)
+	owner.request("GET", root, nil, &listing, 200)
+	if listing.Roles[0].Description != "" {
+		t.Fatal("could not clear role description")
+	}
+	owner.request("DELETE", root+"/"+role, result{"version": 3}, nil, 200)
 	perms(agent, true, false, false)
 	agent.request("POST", sessionPath, sessions, nil, 403)
 	owner.request("DELETE", path+"/members/"+two.User.ID, nil, nil, 200)

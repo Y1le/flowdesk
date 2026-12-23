@@ -108,7 +108,8 @@ func (a *App) listRoles(r *http.Request, s Scope) (any, error) {
 	return a.roleTx(r, s, func(tx *sql.Tx) (any, error) {
 		var data json.RawMessage
 		err := tx.QueryRow(`WITH roles AS (
-    SELECT id,name,export_contacts,export_sessions,version FROM project_roles WHERE project_id=$1 ORDER BY lower(name),id
+    SELECT id,name,'custom' AS type,description,created_at,export_contacts,export_sessions,version
+    FROM project_roles WHERE project_id=$1 ORDER BY lower(name),id
    ), people AS (
     SELECT m.user_id AS id,u.name,m.role,website_access(m.project_id,m.user_id) AS website_access,
      COALESCE(x.role_id,'') AS role_id,COALESCE(x.version,0) AS version
@@ -116,7 +117,8 @@ func (a *App) listRoles(r *http.Request, s Scope) (any, error) {
     LEFT JOIN project_role_assignments x ON x.project_id=m.project_id AND x.user_id=m.user_id
     WHERE m.project_id=$1 ORDER BY m.role DESC,u.name,m.user_id
    )
-   SELECT json_build_object('roles',COALESCE((SELECT json_agg(roles) FROM roles),'[]'),
+   SELECT json_build_object('project_created_at',(SELECT created_at FROM projects WHERE id=$1),
+    'roles',COALESCE((SELECT json_agg(roles) FROM roles),'[]'),
     'members',COALESCE((SELECT json_agg(people) FROM people),'[]'))`, s.Project).Scan(&data)
 		return data, err
 	})
@@ -125,16 +127,23 @@ func (a *App) listRoles(r *http.Request, s Scope) (any, error) {
 func (a *App) writeRole(r *http.Request, s Scope) (any, error) {
 	return a.roleTx(r, s, func(tx *sql.Tx) (any, error) {
 		var p struct {
-			Name     string `json:"name"`
-			Contacts bool   `json:"export_contacts"`
-			Sessions bool   `json:"export_sessions"`
-			Version  int    `json:"version"`
+			Name        string  `json:"name"`
+			Description *string `json:"description"`
+			Contacts    bool    `json:"export_contacts"`
+			Sessions    bool    `json:"export_sessions"`
+			Version     int     `json:"version"`
 		}
 		if err := decode(r, &p); err != nil {
 			return nil, err
 		}
 		p.Name = strings.TrimSpace(p.Name)
 		if r.Method != "DELETE" {
+			if p.Description != nil {
+				*p.Description = strings.TrimSpace(*p.Description)
+				if !chatText(*p.Description, 256) {
+					return nil, problem(400, "Invalid role description")
+				}
+			}
 			if !validTitle(p.Name) || strings.IndexFunc(p.Name, unicode.IsControl) >= 0 {
 				return nil, problem(400, "Invalid role name")
 			}
@@ -151,11 +160,13 @@ func (a *App) writeRole(r *http.Request, s Scope) (any, error) {
 				return nil, problem(400, "Invalid version")
 			}
 			id = newID()
-			_, err = tx.Exec("INSERT INTO project_roles(project_id,id,name,export_contacts,export_sessions) VALUES($1,$2,$3,$4,$5)", s.Project, id, p.Name, p.Contacts, p.Sessions)
+			_, err = tx.Exec(`INSERT INTO project_roles(project_id,id,name,export_contacts,export_sessions,description)
+    VALUES($1,$2,$3,$4,$5,COALESCE($6,''))`, s.Project, id, p.Name, p.Contacts, p.Sessions, p.Description)
 		case "PATCH":
 			action = "role.updated"
-			err = tx.QueryRow(`UPDATE project_roles SET name=$4,export_contacts=$5,export_sessions=$6,version=version+1
-    WHERE project_id=$1 AND id=$2 AND version=$3 RETURNING id`, s.Project, id, p.Version, p.Name, p.Contacts, p.Sessions).Scan(&id)
+			err = tx.QueryRow(`UPDATE project_roles SET name=$4,export_contacts=$5,export_sessions=$6,
+    description=COALESCE($7,description),version=version+1
+    WHERE project_id=$1 AND id=$2 AND version=$3 RETURNING id`, s.Project, id, p.Version, p.Name, p.Contacts, p.Sessions, p.Description).Scan(&id)
 		case "DELETE":
 			action = "role.deleted"
 			if _, err = tx.Exec(`UPDATE project_role_assignments SET role_id=NULL,version=version+1 WHERE project_id=$1 AND role_id=$2`, s.Project, id); err != nil {
@@ -211,7 +222,11 @@ func (a *App) assignRole(r *http.Request, s Scope) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return result{"version": version}, record(tx, s, action, user)
+		detail := user
+		if *p.RoleID != "" {
+			detail += " " + *p.RoleID
+		}
+		return result{"version": version}, record(tx, s, action, detail)
 	})
 }
 

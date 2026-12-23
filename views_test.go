@@ -116,3 +116,74 @@ func TestViewValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestViewPermissionBatch(t *testing.T) {
+	a := testApp(t)
+	owner, peer, otherOwner, outsider := testProject(t, a), testProject(t, a), testProject(t, a), testProject(t, a)
+	_, err := a.db.Exec("INSERT INTO members VALUES($1,$2,'agent'),($1,$3,'owner')", owner.Project, peer.User, otherOwner.User)
+	chatMust(t, err)
+	agent := Scope{owner.Project, peer.User, "agent"}
+	save := func(method, id string, body result, want int) result {
+		t.Helper()
+		raw, err := json.Marshal(body)
+		chatMust(t, err)
+		r := httptest.NewRequest(method, "/", strings.NewReader(string(raw)))
+		r.SetPathValue("view", id)
+		out, err := a.saveChatView(r, owner)
+		if want != 200 {
+			chatStatus(t, err, want)
+			return nil
+		}
+		chatMust(t, err)
+		return out.(result)
+	}
+	check := func(count, events int) {
+		t.Helper()
+		got, err := a.chatViews(httptest.NewRequest("GET", "/", nil), agent)
+		chatMust(t, err)
+		var rows []savedChatView
+		chatMust(t, json.Unmarshal(got.(json.RawMessage), &rows))
+		if len(rows) != count {
+			t.Fatalf("agent can see %d views, expected %d", len(rows), count)
+		}
+		for _, row := range rows {
+			if row.Query != "sensitive" || row.Visibility != "selected" || len(row.Shares) != 0 {
+				t.Fatal("filter changed or recipient list leaked")
+			}
+		}
+		var n int
+		chatMust(t, a.db.QueryRow("SELECT count(*) FROM audit WHERE project_id=$1 AND actor_id=$2 AND action='view.permissions' AND detail NOT LIKE '%sensitive%'", owner.Project, owner.User).Scan(&n))
+		if n != events {
+			t.Fatalf("got %d permission events, want %d", n, events)
+		}
+	}
+	first := save("POST", "", result{"name": "A", "query": "sensitive"}, 200)["id"].(string)
+	second := save("POST", "", result{"name": "B", "query": "sensitive"}, 200)["id"].(string)
+	if first > second {
+		first, second = second, first
+	}
+	items := []result{{"id": first, "version": 1}, {"id": second, "version": 1}}
+	batch := result{"views": items, "visibility": "selected"}
+	for _, ids := range [][]string{{}, {peer.User, peer.User}, {otherOwner.User}, {outsider.User}} {
+		batch["shares"] = ids
+		save("PUT", "", batch, 400)
+	}
+	batch["shares"] = []string{peer.User}
+	items[1]["id"] = first
+	save("PUT", "", batch, 400)
+	items[1] = result{"id": second, "version": 2}
+	save("PUT", "", batch, 409)
+	check(0, 0)
+	items[1]["version"] = 1
+	if save("PUT", "", batch, 200)["updated"] != 2 {
+		t.Fatal("wrong batch size")
+	}
+	check(2, 2)
+	save("PATCH", first, result{"name": "Renamed", "query": "sensitive", "version": 2, "visibility": "selected", "shares": []string{peer.User}}, 200)
+	check(2, 2)
+	items[0]["version"], items[1]["version"] = 3, 2
+	save("PUT", "", result{"views": items, "visibility": "private"}, 200)
+	check(0, 4)
+	save("PATCH", first, result{"name": "Renamed", "query": "sensitive", "version": 4, "visibility": "selected", "shares": []string{peer.User}}, 200)
+	check(1, 5)
+}

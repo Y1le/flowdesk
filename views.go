@@ -77,7 +77,7 @@ func (v *savedChatView) validateVisibility(creator string) error {
 func (a *App) chatViews(r *http.Request, s Scope) (any, error) {
 	var items json.RawMessage
 	e := a.db.QueryRowContext(r.Context(), `SELECT coalesce((SELECT json_agg(x ORDER BY x.mine DESC,x.name,x.id) FROM (
- SELECT v.id,v.name,v.query,v.flags,v.member_id AS member,v.tag,v.archived,v.version,
+ SELECT v.id,v.name,v.query,v.flags,v.member_id AS member,v.tag,v.archived,v.version,v.created_at,
  v.creator_id=$2 AS mine,u.name AS creator,v.visibility,
  CASE WHEN m.role='owner' THEN coalesce((SELECT json_agg(user_id ORDER BY user_id)
   FROM chat_view_shares WHERE project_id=v.project_id AND view_id=v.id),'[]') ELSE '[]'::json END AS shares
@@ -114,6 +114,12 @@ func (a *App) saveChatView(r *http.Request, s Scope) (any, error) {
 		if e := v.validateVisibility(s.User); e != nil {
 			return nil, e
 		}
+		sort.Slice(batch.Views, func(i, j int) bool { return batch.Views[i].ID < batch.Views[j].ID })
+		for i, item := range batch.Views {
+			if item.ID == "" || !chatText(item.ID, 128) || item.Version < 1 || i > 0 && item.ID == batch.Views[i-1].ID {
+				return nil, problem(400, "Invalid view batch")
+			}
+		}
 	} else if r.Method == "DELETE" {
 		v.Version, _ = strconv.Atoi(r.URL.Query().Get("version"))
 	} else {
@@ -141,7 +147,9 @@ func (a *App) saveChatView(r *http.Request, s Scope) (any, error) {
 	e = tx.QueryRow(`WITH requested AS (SELECT DISTINCT jsonb_array_elements_text($2::jsonb) AS uid),
  locked AS (SELECT user_id,role FROM members WHERE project_id=$1 AND user_id IN (SELECT uid FROM requested)
  ORDER BY user_id FOR SHARE)
- SELECT EXISTS(SELECT 1 FROM locked WHERE user_id=$3 AND role=$4),(SELECT count(*) FROM requested)=(SELECT count(*) FROM locked)`, s.Project, list, s.User, s.Role).Scan(&member, &valid)
+ SELECT EXISTS(SELECT 1 FROM locked WHERE user_id=$3 AND role=$4),
+ (SELECT count(*) FROM requested)=(SELECT count(*) FROM locked)
+ AND NOT EXISTS(SELECT 1 FROM locked WHERE user_id=ANY($5::text[]) AND role<>'agent')`, s.Project, list, s.User, s.Role, v.Shares).Scan(&member, &valid)
 	if e != nil {
 		return nil, e
 	}
@@ -152,11 +160,7 @@ func (a *App) saveChatView(r *http.Request, s Scope) (any, error) {
 		return nil, problem(400, "Invalid view recipients")
 	}
 	if r.Method == "PUT" {
-		sort.Slice(batch.Views, func(i, j int) bool { return batch.Views[i].ID < batch.Views[j].ID })
-		for idx, item := range batch.Views {
-			if idx > 0 && item.ID == batch.Views[idx-1].ID {
-				return nil, problem(400, "Invalid view batch")
-			}
+		for _, item := range batch.Views {
 			res, e := tx.Exec("UPDATE chat_views SET visibility=$4,version=version+1 WHERE project_id=$1 AND id=$2 AND version=$3 AND (creator_id=$5 OR visibility<>'private')", s.Project, item.ID, item.Version, v.Visibility, s.User)
 			if e != nil {
 				return nil, e
@@ -164,18 +168,25 @@ func (a *App) saveChatView(r *http.Request, s Scope) (any, error) {
 			if n, _ := res.RowsAffected(); n != 1 {
 				return nil, problem(409, "View changed")
 			}
-			if e = replaceViewShares(tx, s.Project, item.ID, v.Shares); e != nil {
-				return nil, e
-			}
-			if e = record(tx, s, "view.permissions", item.ID+" "+v.Visibility); e != nil {
+			if e = replaceViewShares(tx, s, item.ID, v); e != nil {
 				return nil, e
 			}
 		}
-		return nil, tx.Commit()
+		if e = tx.Commit(); e != nil {
+			return nil, e
+		}
+		a.changed(s.Project)
+		return result{"updated": len(batch.Views)}, nil
 	}
+	changeShares := r.Method == "POST" && v.Visibility != "private"
 	if id != "" {
 		var revision int
-		e = tx.QueryRow("SELECT version FROM chat_views WHERE project_id=$1 AND id=$2 AND ((visibility='private' AND creator_id=$3) OR (visibility<>'private' AND $4)) FOR UPDATE", s.Project, id, s.User, s.Role == "owner").Scan(&revision)
+		e = tx.QueryRow(`SELECT version, visibility<>$5 OR
+ ARRAY(SELECT user_id FROM chat_view_shares WHERE project_id=$1 AND view_id=$2 ORDER BY user_id)
+ <> ARRAY(SELECT unnest($6::text[]) ORDER BY 1)
+ FROM chat_views WHERE project_id=$1 AND id=$2
+ AND ((visibility='private' AND creator_id=$3) OR (visibility<>'private' AND $4)) FOR UPDATE`,
+			s.Project, id, s.User, s.Role == "owner", v.Visibility, v.Shares).Scan(&revision, &changeShares)
 		if e == sql.ErrNoRows {
 			return nil, problem(404, "View not found")
 		}
@@ -203,25 +214,29 @@ func (a *App) saveChatView(r *http.Request, s Scope) (any, error) {
 	if e != nil {
 		return nil, uniqueErr(e)
 	}
-	if r.Method != "DELETE" {
-		if e = replaceViewShares(tx, s.Project, id, v.Shares); e != nil {
-			return nil, e
-		}
-	}
 	if e = record(tx, s, action, id); e != nil {
 		return nil, e
 	}
-	return result{"id": id}, tx.Commit()
+	if r.Method != "DELETE" && changeShares {
+		if e = replaceViewShares(tx, s, id, v); e != nil {
+			return nil, e
+		}
+	}
+	if e = tx.Commit(); e != nil {
+		return nil, e
+	}
+	a.changed(s.Project)
+	return result{"id": id}, nil
 }
 
-func replaceViewShares(tx *sql.Tx, project, id string, shares []string) error {
-	if _, e := tx.Exec("DELETE FROM chat_view_shares WHERE project_id=$1 AND view_id=$2", project, id); e != nil {
+func replaceViewShares(tx *sql.Tx, s Scope, id string, v savedChatView) error {
+	if _, e := tx.Exec("DELETE FROM chat_view_shares WHERE project_id=$1 AND view_id=$2", s.Project, id); e != nil {
 		return e
 	}
-	if len(shares) == 0 {
-		return nil
+	if len(v.Shares) > 0 {
+		if _, e := tx.Exec("INSERT INTO chat_view_shares(project_id,view_id,user_id) SELECT $1,$2,unnest($3::text[])", s.Project, id, v.Shares); e != nil {
+			return e
+		}
 	}
-	b, _ := json.Marshal(shares)
-	_, e := tx.Exec("INSERT INTO chat_view_shares(project_id,view_id,user_id) SELECT $1,$2,jsonb_array_elements_text($3::jsonb)", project, id, b)
-	return e
+	return record(tx, s, "view.permissions", id+" "+v.Visibility+" "+strconv.Itoa(len(v.Shares)))
 }
