@@ -111,6 +111,7 @@ func (a *App) worker(ctx context.Context) {
 	go a.openWorker(ctx)
 	go a.analysisAIWorker(ctx)
 	go a.digestWorker(ctx)
+	go a.campaignWorker(ctx)
 	go a.alertWorker(ctx)
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()

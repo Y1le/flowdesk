@@ -15,11 +15,12 @@ import (
 )
 
 type App struct {
-	db       *sql.DB
-	cache    *redis.Client
-	payments paymentAdapter
-	adapters serviceAdapters
-	sandbox  bool
+	campaignProvider campaignProvider
+	db               *sql.DB
+	cache            *redis.Client
+	payments         paymentAdapter
+	adapters         serviceAdapters
+	sandbox          bool
 }
 type Scope struct{ Project, User, Role string }
 type result map[string]any
