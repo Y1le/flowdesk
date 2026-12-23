@@ -43,6 +43,7 @@ const MessageTemplates=pageComponent(()=>import('./MessageTemplates.vue'))
 const SessionAnalysis=pageComponent(()=>import('./SessionAnalysis.vue'))
 const Digests=pageComponent(()=>import('./Digests.vue'))
 const Efficiency=pageComponent(()=>import('./Efficiency.vue'))
+const Alerts=pageComponent(()=>import('./Alerts.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -147,6 +148,7 @@ onBeforeUnmount(()=>count++)
   <SessionAnalysis v-else-if="['/customer/session-qc/analysis'].includes(page)"/>
   <Digests v-else-if="['/reports/digest'].includes(page)"/>
   <Efficiency v-else-if="page==='/reports/ai-efficiency'"/>
+  <Alerts v-else-if="page==='/reports/alert-panel'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
