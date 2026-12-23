@@ -19,6 +19,16 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"efficiency.parameters":      {"ai", "修改人力成本参数", "Labor assumptions updated"},
+	"alert.config":               {"service", "修改告警配置", "Alert rule updated"},
+	"alert.ack":                  {"service", "确认告警", "Alert acknowledged"},
+	"alert.opened":               {"service", "触发告警", "Alert opened"},
+	"alert.recovered":            {"service", "告警恢复", "Alert recovered"},
+	"alert.disabled":             {"service", "停用告警", "Alert disabled"},
+	"social.created":             {"marketing", "创建社媒帖子", "Social post created"},
+	"social.updated":             {"marketing", "更新社媒帖子", "Social post updated"},
+	"social.deleted":             {"marketing", "删除社媒帖子", "Social post deleted"},
+	"social.queued":              {"marketing", "社媒帖子排队", "Social post queued"},
 	"digest.created":             {"service", "生成经营报告", "Report generated"},
 	"digest.updated":             {"service", "编辑报告总结", "Report notes edited"},
 	"digest.schedule":            {"service", "修改周报计划", "Weekly report schedule changed"},

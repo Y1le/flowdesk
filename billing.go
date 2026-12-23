@@ -277,36 +277,38 @@ func (a *App) reserveCredits(ctx context.Context, s Scope, ref, feature, rate st
 
 // Pass zero for a confirmed cancellation. Leave unknown outcomes on hold.
 func (a *App) settleCredits(ctx context.Context, project, ref string, actual int64) error {
+	return a.withCreditLock(ctx, project, func(c *creditTx) error { return c.settle(ctx, ref, actual) })
+}
+
+func (c *creditTx) settle(ctx context.Context, ref string, actual int64) error {
 	if actual < 0 {
 		return problem(400, "Negative charge")
 	}
-	return a.withCreditLock(ctx, project, func(c *creditTx) error {
-		var reserved int64
-		var charged sql.NullInt64
-		err := c.QueryRowContext(ctx, `SELECT reserved,charged FROM credit_holds WHERE project_id=$1 AND ref=$2`, project, ref).Scan(&reserved, &charged)
-		if errors.Is(err, sql.ErrNoRows) {
-			return problem(404, "Unknown credit hold")
+	var reserved int64
+	var charged sql.NullInt64
+	err := c.QueryRowContext(ctx, `SELECT reserved,charged FROM credit_holds WHERE project_id=$1 AND ref=$2`, c.project, ref).Scan(&reserved, &charged)
+	if errors.Is(err, sql.ErrNoRows) {
+		return problem(404, "Unknown credit hold")
+	}
+	if err != nil {
+		return err
+	}
+	if charged.Valid {
+		if charged.Int64 != actual {
+			return problem(409, "Hold already finalized")
 		}
-		if err != nil {
-			return err
-		}
-		if charged.Valid {
-			if charged.Int64 != actual {
-				return problem(409, "Hold already finalized")
-			}
-			return nil
-		}
-		if actual > reserved {
-			return problem(409, "Charge exceeds hold")
-		}
-		_, err = c.ExecContext(ctx, `UPDATE credit_holds SET charged=$3,finished_at=clock_timestamp() WHERE project_id=$1 AND ref=$2`, project, ref, actual)
-		if err != nil {
-			return err
-		}
-		kind := "settle"
-		if actual == 0 {
-			kind = "release"
-		}
-		return c.record(ctx, kind, "", ref, reserved-actual, -reserved)
-	})
+		return nil
+	}
+	if actual > reserved {
+		return problem(409, "Charge exceeds hold")
+	}
+	_, err = c.ExecContext(ctx, `UPDATE credit_holds SET charged=$3,finished_at=clock_timestamp() WHERE project_id=$1 AND ref=$2`, c.project, ref, actual)
+	if err != nil {
+		return err
+	}
+	kind := "settle"
+	if actual == 0 {
+		kind = "release"
+	}
+	return c.record(ctx, kind, "", ref, reserved-actual, -reserved)
 }
