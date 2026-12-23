@@ -19,6 +19,8 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"archive.chunk":              {"customers", "写入归档分片", "History batch imported"},
+	"archive.reverted":           {"customers", "回滚历史归档", "History import reverted"},
 	"referral.changed":           {"marketing", "更改邀请链接", "Referral link changed"},
 	"referral.accepted":          {"marketing", "确认分销邀请", "Referral accepted"},
 	"diversion.saved":            {"marketing", "保存分流链接", "Routing link saved"},
