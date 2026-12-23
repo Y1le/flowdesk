@@ -135,11 +135,19 @@ async function download() {
   if (current === generation) { toast(explain(e)); if (e.status===403 || e.status===409) await load() }
  } finally { if (current === generation) busy.value = false }
 }
-async function batch() {
+const confirmation=ref(null)
+function confirmBatch() {
  const keys = [...selected.value], n = keys.length
  const prompt = deleted.value ? t('恢复选中的 '+n+' 条客户记录？','Restore '+n+' customers?') :
   t('删除选中的 '+n+' 条客户记录？可从回收站恢复，会话历史和统计将保留。','Move '+n+' customers to the recycle bin? Chat history and reports will be kept.')
- if (!n || !window.confirm(prompt)) return
+ if(!n||!owner.value||locked.value)return
+ confirmation.value={prompt,keys,restore:deleted.value}
+}
+async function batch() {
+ const pending=confirmation.value
+ confirmation.value=null
+ if(!pending||!owner.value||busy.value||pending.restore!==deleted.value)return
+ const {keys}=pending
  const current = generation
  busy.value = true
  try {
@@ -157,8 +165,12 @@ function editGroup(group = null) {
  groupName.value = group?.name || ''
  groupError.value = ''
 }
-async function groupAction(action,group,source) {
- if (action==='delete' && !window.confirm(t('删除该分组？关联的来源群将移至未分组。','Delete this category and ungroup its source chats?'))) return
+async function groupAction(action,group,source,confirmed=false) {
+ if(action==='delete'&&!confirmed){
+  confirmation.value={group,prompt:t('删除该分组？关联的来源群将移至未分组。','Delete this category and ungroup its source chats?')}
+  return
+ }
+ confirmation.value=null
  const current = generation
  busy.value = true
  groupError.value = ''
@@ -179,6 +191,7 @@ async function groupAction(action,group,source) {
 }
 watch(()=>[state.project?.id,state.project?.role,state.project?.website_access].join('/'),()=>{
  generation++
+ confirmation.value=null
  data.value = empty()
  deleted.value = manager.value = busy.value = false
  closeDetail()
@@ -276,7 +289,7 @@ onBeforeUnmount(()=>{ generation++; request++ })
     <i class="ri-download-2-line"></i>{{t('导出','Export')}}
    </button>
    <template v-if="owner">
-    <button class="btn" :class="{danger:!deleted}" :disabled="locked || dirty || !selected.length" @click="batch">
+    <button class="btn" :class="{danger:!deleted}" :disabled="locked || dirty || !selected.length" @click="confirmBatch">
      <i :class="deleted?'ri-arrow-go-back-line':'ri-delete-bin-line'"></i>{{deleted?t('批量恢复','Restore'):t('批量删除','Delete selected')}}
     </button>
     <button class="blue" :disabled="locked" @click="changeList">{{deleted?t('返回客户列表','Back to customers'):t('回收站','Recycle bin')}}</button>
@@ -345,6 +358,14 @@ onBeforeUnmount(()=>{ generation++; request++ })
    <p class="message" v-for="m in history" :key="m.id"><small>{{display(m,'created_at')}} · {{m.actor || (m.direction==='in'?detail.name:t('系统','System'))}}</small>{{m.body}}</p>
   </ChatDialog>
 
+  <ChatDialog v-if="confirmation && owner" :title="confirmation.group?t('删除分组','Delete group'):confirmation.restore?t('批量恢复','Restore customers'):t('批量删除','Delete customers')" @dismiss="confirmation=null">
+   <p>{{confirmation.prompt}}</p>
+   <p class="muted">{{confirmation.group?.name || data.items.filter(row=>confirmation.keys.includes(row.key)).map(row=>row.name).join('、')}}</p>
+   <div class="hrow"><span class="grow"></span>
+    <button class="btn" @click="confirmation=null">{{t('取消','Cancel')}}</button>
+    <button class="btn primary" :disabled="busy" @click="confirmation.group?groupAction('delete',confirmation.group,null,true):batch()">{{t('确定','Confirm')}}</button>
+   </div>
+  </ChatDialog>
   <ChatDialog v-if="manager && owner" :title="t('分组管理','Manage groups')" @dismiss="!busy && (manager=false)">
    <form class="group-form" @submit.prevent="groupAction(editing?'rename':'create',editing)">
     <input class="field" v-model.trim="groupName" maxlength="64" required :placeholder="t('分组名称','Group name')" :aria-label="t('分组名称','Group name')">
