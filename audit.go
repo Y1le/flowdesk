@@ -19,6 +19,7 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"diversion.saved":            {"marketing", "保存分流链接", "Routing link saved"},
 	"friend.import":              {"marketing", "导入好友名单", "Friend list imported"},
 	"friend.exclude":             {"marketing", "登记好友退订", "Friend request opt-out recorded"},
 	"sms.created":                {"marketing", "创建短信草稿", "SMS draft created"},
