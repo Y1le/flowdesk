@@ -12,5 +12,7 @@ import ChannelBot from './ChannelBot.vue'
 </template>
 
 <style scoped>
-.bot-channels{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start}
+.bot-channels{max-width:1190px;margin:0 auto}
+.bot-channels>*{width:100%;min-width:0}
+.bot-channels>*+*{margin-top:18px}
 </style>
