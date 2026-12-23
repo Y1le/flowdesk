@@ -72,7 +72,7 @@ async function copy(){
  catch{toast(t('无法访问剪贴板，请导出报告。','Clipboard unavailable. Export the report instead.'))}
 }
 const plan=ref(null), enabled=ref(false)
-const weekdays=computed(()=>t(['周一','周二','周三','周四','周五','周六','周日'],['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']))
+
 async function settings(){plan.value=await projectApi(root+'/schedule');enabled.value=plan.value.enabled}
 function savePlan(){
  run(async()=>{
@@ -99,11 +99,9 @@ onMounted(()=>run(async()=>{await Promise.all([list(1),settings()])}))
    </form>
    <details>
     <summary>{{t('每周自动生成','Weekly schedule')}} · {{plan?(enabled?t('已开启','Enabled'):t('未开启','Off')):'—'}}</summary>
-    <p class="muted">{{t('按项目时区生成上周报告，只保留在项目内。更改设置后，从下一个计划时间起生效。','Generate the previous week’s report in the project time zone. Reports stay in this project. Changes apply at the next scheduled time.')}}</p>
+    <p class="muted">{{t('每周一 09:00 按项目时区生成上周报告。报告仅保存在本项目中，不对外发送。','Every Monday at 09:00 in the project time zone, generate the previous week’s report. It stays in the project without external delivery.')}}</p>
     <form v-if="plan" class="hrow" @submit.prevent="savePlan">
      <label><input type="checkbox" v-model="plan.enabled" :disabled="busy"> {{t('启用','Enable')}}</label>
-     <select class="field" :disabled="busy" v-model="plan.weekday" :aria-label="t('生成日','Day')"><option v-for="(day,i) in weekdays" :key="day" :value="i+1">{{day}}</option></select>
-     <input class="field" required v-model="plan.clock" type="time" :disabled="busy" :aria-label="t('生成时间','Time')">
      <button class="btn" :disabled="busy">{{t('保存计划','Save schedule')}}</button>
      <button type="button" class="btn" :disabled="busy" @click="run(settings)">{{t('重新读取','Reload')}}</button>
     </form>
