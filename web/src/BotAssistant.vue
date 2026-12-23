@@ -3,9 +3,9 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { state, projectApi, t, toast } from './client.js'
 import { botStatus } from './botStatus.js'
 
-const props = defineProps({ item: Object, disabled: Boolean })
+const props = defineProps({ item: Object, disabled: Boolean, plugin: Object })
 const emit = defineEmits(['insert', 'change'])
-const path = '/conversations/' + props.item.id + '/bot'
+const path = (props.plugin ? '/site-plugins/' + props.plugin.id : '') + '/conversations/' + props.item.id + '/bot'
 const data = ref(null)
 const busy = ref(false)
 let request = 0

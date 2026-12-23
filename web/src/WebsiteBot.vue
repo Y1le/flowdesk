@@ -3,6 +3,9 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { t, state, projectApi, toast, go, formatTime } from './client.js'
 import { botStatus } from './botStatus.js'
 
+const props = defineProps({ pluginId: {type: String, default: 'default'}, plugin: Object })
+const additional = props.pluginId !== 'default'
+const path = additional ? '/site-plugins/' + props.pluginId + '/bot' : '/bot'
 const config = ref(null)
 const staff = ref('')
 const mode = ref('manual')
@@ -45,7 +48,7 @@ async function load(reset = false) {
   const n = ++request
   if (reset) loading.value = true
   try {
-    const value = await projectApi('/bot')
+    const value = await projectApi(path)
     if (!alive || n !== request) return
     const prior = config.value
     config.value = value
@@ -80,7 +83,7 @@ async function save(off) {
     cap: cap.value, quote: config.value.quote, consent: consent.value, auto_send: mode.value === 'auto' && send.value,
   })
   try {
-    await projectApi('/bot', 'PUT', body)
+    await projectApi(path, 'PUT', body)
     if (!alive) return
     toast(off ? t('网站机器人已关闭', 'Website bot disabled') : t('已保存，仅处理新来信', 'Saved for new messages only'))
     await load(true)
@@ -108,7 +111,8 @@ async function testQuestion() {
   }
 }
 function openChat(id) {
-  state.selected = id
+  state.pluginFocus = additional ? { id: props.pluginId, project: state.project.id, thread: id } : null
+  state.selected = additional ? '' : id
   go('/chat')
 }
 watch(() => state.version, () => { if (!loading.value && active) load() })
@@ -123,7 +127,7 @@ load(true).then(() => { active = true })
         <i class="ri-robot-2-line"></i>
         <div>
           <h2>{{ t('网站机器人', 'Website bot') }}</h2>
-          <span v-if="config" class="muted">{{ state.project.name }} · {{ enabled && !config.effective ? t('授权失效', 'Grant inactive') : label(config.mode) }}</span>
+          <span v-if="config" class="muted">{{ plugin?.name || state.project.name }} · {{ enabled && !config.effective ? t('授权失效', 'Grant inactive') : label(config.mode) }}</span>
         </div>
       </div>
       <div class="actions">
@@ -177,12 +181,13 @@ load(true).then(() => { active = true })
           </div>
           <div class="warning" v-if="!config.widget">
             {{ t('网站客服尚未开启。', 'Website chat is disabled.') }}
-            <button type="button" class="link" @click="go('/settings/team/system')">{{ t('项目设置', 'Project settings') }}</button>
+            <button v-if="additional" type="button" class="link" @click="go('/channels/plugin')">{{ t('管理插件', 'Manage plugins') }}</button>
+            <button v-else type="button" class="link" @click="go('/settings/team/system')">{{ t('项目设置', 'Project settings') }}</button>
           </div>
           <p v-if="!config.quote" class="warning">{{ t('需启用平台积分模型并配置机器人费率。自带密钥不支持独立积分上限。', 'Select a platform model and configure bot pricing. Personal keys cannot enforce this credit cap.') }}</p>
           <p v-else-if="Number(cap)-used < config.price || config.balance < config.price" class="warning">{{ t('可用余额或剩余预算不足一次调用。', 'The balance or remaining cap cannot cover one call.') }}</p>
           <p>{{ t('仅发送授权后的最新一条来信、员工指令与匹配的知识片段，可能含个人信息。模型完成后即使答复被人工打断或格式无效，仍会计费。结果不明时保留冻结，不自动重试。', 'The model receives only the latest new message, employee instructions and matched excerpts. These may contain personal data. Completed calls cost credits even if interrupted or invalid. Uncertain calls stay on hold and are never retried automatically.') }}</p>
-          <label class="consent"><input type="checkbox" v-model="consent" required :disabled="!ready">{{ t('我授权网站渠道按以上范围、模型、费率和预算生成回复。', 'I authorize generation for website chat with this scope, model, rate and budget.') }}</label>
+          <label class="consent"><input type="checkbox" v-model="consent" required :disabled="!ready">{{ t('我授权所选插件按以上范围、模型、费率和预算生成回复。', 'I authorize generation for the selected plugin with this scope, model, rate and budget.') }}</label>
           <label class="consent" v-if="mode==='auto'"><input type="checkbox" v-model="send" required :disabled="!ready">{{ t('我另行授权机器人直接向网站访客发送回复，无需逐条审核。', 'I also authorize the bot to send directly to website visitors without individual review.') }}</label>
           <button class="btn primary" :disabled="loading || saving || !ready || !consent || (mode==='auto' && !send)">
             {{ mode==='auto' ? t('授权并开启自动回复', 'Authorize auto-replies') : t('保存并仅生成候选', 'Enable drafts only') }}
@@ -209,7 +214,8 @@ load(true).then(() => { active = true })
             <h3>{{ t('人工接管', 'Agent takeover') }}</h3>
             <p>{{ t('分配给客服或已有规则回复时，不再自动发信。未匹配知识、访客要求人工或模型建议转接时，本轮交给人工。', 'Assignments and rule replies take priority. Requests for an agent, missing evidence and model handoffs leave the turn to an agent.') }}</p>
             <p>{{ t('人工接管或公开回复后，机器人持续停发。恢复时请在会话中点击“恢复机器人”，并退回未分配。', 'Taking over or replying pauses automatic replies. To restart, resume the bot in the chat and return it to the unassigned queue.') }}</p>
-            <button class="link" @click="go('/chat')">{{ t('查看会话', 'Open inbox') }} <i class="ri-arrow-right-line"></i></button>
+            <p v-if="additional">{{ t('访客要求人工或模型建议转接后，此插件在该会话中暂停，直至客服恢复。','When a visitor or the model requests a handoff, this bot stays paused in the chat until an agent resumes it.') }}</p>
+            <button class="link" @click="openChat('')">{{ t('查看会话', 'Open inbox') }} <i class="ri-arrow-right-line"></i></button>
           </div>
         </aside>
       </div>

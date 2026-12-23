@@ -66,6 +66,9 @@ func (a *App) pluginVisitor(r *http.Request, project string) (any, error) {
 	if strings.HasSuffix(r.URL.Path, "/rating") {
 		return c.rating(r)
 	}
+	if strings.HasSuffix(r.URL.Path, "/bot") {
+		return a.siteBotThread(r, &c)
+	}
 	if r.Method != "POST" {
 		return c.history()
 	}
@@ -170,6 +173,9 @@ func (a *App) sitePluginChat(r *http.Request, s Scope) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if strings.HasSuffix(r.URL.Path, "/bot") {
+		return a.siteBotThread(r, &c)
+	}
 	if r.Method != "POST" {
 		return c.history()
 	}
@@ -240,9 +246,12 @@ func (c *siteThread) insert(p chatPost, activity string) (chatMessage, error) {
 }
 
 func (c *siteThread) save(action string) error {
+	takeover := c.scope.User != "" && (action == "claim" || action == "assign" || action == "outgoing" || action == "reopen")
 	return c.tx.QueryRow(`UPDATE site_plugin_threads SET status=$4,assignee_id=nullif($5,''),version=version+1,updated_at=clock_timestamp(),
+  bot_paused=bot_paused OR ($7 AND EXISTS(SELECT FROM site_bot_settings WHERE project_id=$1 AND plugin_id=$2 AND mode='auto')),
+  bot_revision=bot_revision+CASE WHEN $7 OR $6='close' THEN 1 ELSE 0 END,
   waiting_since=CASE WHEN $6='incoming' THEN coalesce(waiting_since,clock_timestamp()) WHEN $6 IN ('outgoing','close') THEN NULL ELSE waiting_since END
-  WHERE project_id=$1 AND plugin_id=$2 AND id=$3 RETURNING version`, c.scope.Project, c.plugin, c.id, c.status, c.assignee, action).Scan(&c.version)
+  WHERE project_id=$1 AND plugin_id=$2 AND id=$3 RETURNING version`, c.scope.Project, c.plugin, c.id, c.status, c.assignee, action, takeover).Scan(&c.version)
 }
 
 func (a *App) commitSiteChat(c *siteThread, event string) error {
@@ -331,6 +340,9 @@ func (a *App) postSiteMessage(r *http.Request, c *siteThread) (any, error) {
 	}
 	if visitor {
 		if err = c.runPluginRules(m); err != nil {
+			return nil, err
+		}
+		if err = c.queueSiteBot(m); err != nil {
 			return nil, err
 		}
 	}

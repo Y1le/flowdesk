@@ -264,7 +264,7 @@ onBeforeUnmount(() => {
           <ToolsAssistant v-if="!plugin && draft.kind==='outgoing' && !preview" :item="item" :history="history" :draft="draft.outgoing" :locked="locked || draft.sending" @insert="draft.outgoing=$event;nextTick(() => editor?.focus())"/>
           <button class="shortcut" :disabled="draft.sending || locked" @click="showReplies"><i class="ri-bookmark-3-line"></i> {{ t('话术','Saved replies') }}</button>
         </div>
-        <BotAssistant v-if="!plugin && open && draft.kind==='outgoing' && !assignedElsewhere" :item="item" :disabled="draft.sending"
+        <BotAssistant v-if="open && draft.kind==='outgoing' && !assignedElsewhere" :plugin="plugin" :item="item" :disabled="draft.sending"
                       @insert="insertReply" @change="emit('change')" />
         <textarea ref="editor" v-model="draft[draft.kind]" :disabled="draft.sending || locked" rows="3" maxlength="5000" :placeholder="placeholder" @keydown="keyboard"></textarea>
         <div class="sendrow">

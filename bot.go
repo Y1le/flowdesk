@@ -17,6 +17,11 @@ func (a *App) botRoutes(m *http.ServeMux) {
 	a.project(m, "POST "+root+"/bot/preview", svc.botPreview)
 	a.project(m, "GET "+root+"/conversations/{id}/bot", a.botThread)
 	a.project(m, "POST "+root+"/conversations/{id}/bot", a.botThread)
+	const plugin = root + "/site-plugins/{plugin}"
+	a.project(m, "GET "+plugin+"/bot", svc.botSettings)
+	a.project(m, "PUT "+plugin+"/bot", svc.botSettings)
+	a.project(m, "GET "+plugin+"/conversations/{id}/bot", a.sitePluginChat)
+	a.project(m, "POST "+plugin+"/conversations/{id}/bot", a.sitePluginChat)
 }
 
 type botConsent struct {
@@ -55,9 +60,21 @@ func (svc *aiService) botPrice(project string, cfg aiSettings) botTariff {
 	return botTariff{model, quote, rate, price}
 }
 
+func (svc *aiService) websitePrice(project string, cfg aiSettings, plugin, siteURL string) botTariff {
+	tariff := svc.botPrice(project, cfg)
+	if plugin != "" && tariff.quote != "" {
+		tariff.quote = sum(strings.Join([]string{"site-bot-v1", tariff.quote, plugin, siteURL}, "\x00"))
+	}
+	return tariff
+}
+
 func (svc *aiService) botSettings(r *http.Request, s Scope) (any, error) {
 	if s.Role != "owner" {
 		return nil, problem(403, "Owner access required")
+	}
+	plugin := r.PathValue("plugin")
+	if plugin == "default" {
+		return nil, problem(404, "Use the website bot")
 	}
 	write := r.Method == "PUT"
 	var in botConsent
@@ -91,15 +108,26 @@ func (svc *aiService) botSettings(r *http.Request, s Scope) (any, error) {
 		return nil, e
 	}
 
+	var siteURL string
+	if plugin != "" {
+		e = tx.QueryRow("SELECT enabled,site_url FROM site_plugins WHERE project_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE", s.Project, plugin).Scan(&widget, &siteURL)
+		if e == sql.ErrNoRows {
+			return nil, problem(404, "Plugin not found")
+		}
+		if e != nil {
+			return nil, e
+		}
+	}
+
 	var cfg aiSettings
 	e = tx.QueryRow("SELECT provider,mode,model,version FROM ai_settings WHERE project_id=$1 FOR SHARE", s.Project).Scan(&cfg.provider, &cfg.mode, &cfg.model, &cfg.version)
 	if e != nil && e != sql.ErrNoRows {
 		return nil, e
 	}
-	tariff := svc.botPrice(s.Project, cfg)
+	tariff := svc.websitePrice(s.Project, cfg, plugin, siteURL)
 	if write && in.Mode != "off" {
 		var version int
-		e = tx.QueryRow("SELECT version FROM ai_staff WHERE project_id=$1 AND id=$2 AND enabled FOR SHARE", s.Project, in.Staff).Scan(&version)
+		e = tx.QueryRow("SELECT version FROM ai_staff WHERE project_id=$1 AND id=$2 AND enabled AND cardinality(libraries)>0 FOR SHARE", s.Project, in.Staff).Scan(&version)
 		if e != nil && e != sql.ErrNoRows {
 			return nil, e
 		}
@@ -112,8 +140,14 @@ func (svc *aiService) botSettings(r *http.Request, s Scope) (any, error) {
 	var version int
 	candidates := 1
 	var cap, spent, frozen int64
+	settings, jobsTable, scope := "bot_settings", "bot_jobs", "project_id=$1"
+	args := []any{s.Project}
+	if plugin != "" {
+		settings, jobsTable, scope = "site_bot_settings", "site_bot_jobs", "project_id=$1 AND plugin_id=$2"
+		args = append(args, plugin)
+	}
 	e = tx.QueryRow(`SELECT mode,version,staff_id,candidates,cap,spent,frozen,quote
- FROM bot_settings WHERE project_id=$1 FOR UPDATE`, s.Project).Scan(&mode, &version, &staff, &candidates, &cap, &spent, &frozen, &saved)
+ FROM `+settings+" WHERE "+scope+" FOR UPDATE", args...).Scan(&mode, &version, &staff, &candidates, &cap, &spent, &frozen, &saved)
 	if e != nil && e != sql.ErrNoRows {
 		return nil, e
 	}
@@ -126,24 +160,34 @@ func (svc *aiService) botSettings(r *http.Request, s Scope) (any, error) {
 			if mode == "off" {
 				return nil, problem(409, "Bot already disabled")
 			}
-			_, e = tx.Exec("UPDATE bot_settings SET version=version+1,mode='off' WHERE project_id=$1", s.Project)
+			_, e = tx.Exec("UPDATE "+settings+" SET version=version+1,mode='off' WHERE "+scope, args...)
 		} else {
 			if in.Cap < spent+frozen {
 				return nil, problem(400, "Cap below committed credits")
 			}
-			_, e = tx.Exec(`INSERT INTO bot_settings(project_id,owner_id,version,mode,candidates,staff_id,staff_version,
- ai_version,quote,price,rate,cap) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,$11)
- ON CONFLICT(project_id) DO UPDATE SET owner_id=excluded.owner_id,version=bot_settings.version+1,
+			key, values := "project_id", "$1"
+			params := []any{s.Project, s.User, in.Mode, in.Candidates, in.Staff, in.StaffVersion, cfg.version, tariff.quote, tariff.price, tariff.rate, in.Cap}
+			if plugin != "" {
+				key, values = "project_id,plugin_id", "$1,$12"
+				params = append(params, plugin)
+			}
+			_, e = tx.Exec(`INSERT INTO `+settings+` AS b (`+key+`,owner_id,version,mode,candidates,staff_id,staff_version,
+ ai_version,quote,price,rate,cap) VALUES(`+values+`,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+ ON CONFLICT(`+key+`) DO UPDATE SET owner_id=excluded.owner_id,version=b.version+1,
  mode=excluded.mode,candidates=excluded.candidates,staff_id=excluded.staff_id,staff_version=excluded.staff_version,
  ai_version=excluded.ai_version,quote=excluded.quote,price=excluded.price,rate=excluded.rate,cap=excluded.cap,
- authorized_at=clock_timestamp()`, s.Project, s.User, in.Mode, in.Candidates, in.Staff, in.StaffVersion, cfg.version, tariff.quote, tariff.price, tariff.rate, in.Cap)
+ authorized_at=clock_timestamp()`, params...)
 			audit, _ := json.Marshal(in)
 			detail = string(audit)
 		}
 		if e != nil {
 			return nil, e
 		}
-		if e = record(tx, s, "bot.settings", detail); e != nil {
+		action := "bot.settings"
+		if plugin != "" {
+			action, detail = "site_plugin.bot.settings", plugin+" "+detail
+		}
+		if e = record(tx, s, action, detail); e != nil {
 			return nil, e
 		}
 		if e = tx.Commit(); e != nil {
@@ -159,8 +203,8 @@ func (svc *aiService) botSettings(r *http.Request, s Scope) (any, error) {
  SELECT id,name,language,libraries,handoff,version FROM ai_staff WHERE project_id=$1 AND enabled) e),'[]'),
  COALESCE((SELECT json_agg(j ORDER BY seq DESC) FROM (
  SELECT seq,conversation_id,status,mode,provider,model,staff_id,staff_version,credits,rate,sources,updated_at
- FROM bot_jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 30) j),'[]'),
- COALESCE((SELECT balance FROM credit_accounts WHERE project_id=$1),0)`, s.Project).Scan(&employees, &jobs, &balance)
+ FROM `+jobsTable+` WHERE `+scope+` ORDER BY seq DESC LIMIT 30) j),'[]'),
+ COALESCE((SELECT balance FROM credit_accounts WHERE project_id=$1),0)`, args...).Scan(&employees, &jobs, &balance)
 	if e != nil {
 		return nil, e
 	}

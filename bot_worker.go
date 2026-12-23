@@ -32,11 +32,33 @@ func (a *App) botWorker(ctx context.Context) {
 }
 
 type botJob struct {
-	project, conversation, session, incoming, mode string
-	seq                                            int64
+	project, plugin, conversation, session, incoming, mode string
+	seq                                                    int64
 }
 
-func (j botJob) ref() string { return "website-bot-" + strconv.FormatInt(j.seq, 10) }
+func (j botJob) ref() string {
+	if j.plugin != "" {
+		return "site-bot-" + strconv.FormatInt(j.seq, 10)
+	}
+	return "website-bot-" + strconv.FormatInt(j.seq, 10)
+}
+
+func (j botJob) jobs() string {
+	if j.plugin != "" {
+		return "site_bot_jobs"
+	}
+	return "bot_jobs"
+}
+
+func (j botJob) updateBudget(c *creditTx, spent, frozen int64) error {
+	var err error
+	if j.plugin != "" {
+		_, err = c.Exec("UPDATE site_bot_settings SET spent=spent+$3,frozen=frozen+$4 WHERE project_id=$1 AND plugin_id=$2", j.project, j.plugin, spent, frozen)
+	} else {
+		_, err = c.Exec("UPDATE bot_settings SET spent=spent+$2,frozen=frozen+$3 WHERE project_id=$1", j.project, spent, frozen)
+	}
+	return err
+}
 
 type botInput struct {
 	preview     staffPreview
@@ -49,6 +71,9 @@ type botInput struct {
 // Lock config and the thread before consulting its latest public message.
 // Repeat at dispatch and delivery. No locks span the provider call.
 func (svc *aiService) botInput(tx *sql.Tx, j botJob) (botInput, error) {
+	if j.plugin != "" {
+		return svc.siteBotInput(tx, j)
+	}
 	var in botInput
 	var cfg aiSettings
 	var staff, language, instructions, handoff, quote, question string
@@ -92,7 +117,11 @@ func (svc *aiService) botInput(tx *sql.Tx, j botJob) (botInput, error) {
 	if !ok {
 		return in, sql.ErrNoRows
 	}
-	sources, e := staffSources(tx, j.project, staff, question, nil)
+	return in.withEvidence(tx, j.project, staff, question, language, instructions, handoff, cfg, price)
+}
+
+func (in botInput) withEvidence(tx *sql.Tx, project, staff, question, language, instructions, handoff string, cfg aiSettings, price botTariff) (botInput, error) {
+	sources, e := staffSources(tx, project, staff, question, nil)
 	if e != nil {
 		return in, e
 	}
@@ -117,10 +146,20 @@ func (j botJob) latest(tx *sql.Tx) (bool, error) {
 	return latest == j.incoming, e
 }
 
-func (j botJob) finish(c *creditTx, status string, cost int64, replies []string, name string) error {
+func (j botJob) finish(c *creditTx, status string, cost int64, replies []string, input botInput) error {
 	var output string
-	if j.mode == "auto" {
-		thread := chatThread{tx: c.Tx, scope: Scope{Project: j.project}, id: j.conversation, author: "AI · " + name}
+	if j.plugin != "" {
+		var err error
+		if status == "sent" {
+			output, err = j.sendSiteBot(c.Tx, input, replies[0])
+		} else if status == "handoff" {
+			err = j.pauseSiteBot(c.Tx)
+		}
+		if err != nil {
+			return err
+		}
+	} else if j.mode == "auto" {
+		thread := chatThread{tx: c.Tx, scope: Scope{Project: j.project}, id: j.conversation, author: "AI · " + input.name}
 		if e := thread.lock(); e != nil {
 			return e
 		}
@@ -151,7 +190,7 @@ func (j botJob) finish(c *creditTx, status string, cost int64, replies []string,
 	}
 	data, _ := json.Marshal(replies)
 	c.changed = true
-	_, e := c.Exec(`UPDATE bot_jobs SET status=$3,credits=$4,replies=$5,output_id=NULLIF($6,''),updated_at=clock_timestamp()
+	_, e := c.Exec(`UPDATE `+j.jobs()+` SET status=$3,credits=$4,replies=$5,output_id=NULLIF($6,''),updated_at=clock_timestamp()
  WHERE project_id=$1 AND seq=$2`, j.project, j.seq, status, cost, data, output)
 	return e
 }
@@ -159,8 +198,12 @@ func (j botJob) finish(c *creditTx, status string, cost int64, replies []string,
 func (svc *aiService) runBot(ctx context.Context) error {
 	var j botJob
 	// An interrupted dispatch is uncertain. Never replay it or release its hold.
-	e := svc.db.QueryRowContext(ctx, `SELECT project_id,seq FROM bot_jobs WHERE status='pending'
- OR (status='running' AND updated_at<now()-interval '2 minutes') ORDER BY seq LIMIT 1`).Scan(&j.project, &j.seq)
+	const ready = "(status='pending' OR (status='running' AND updated_at<now()-interval '2 minutes'))"
+	e := svc.db.QueryRowContext(ctx, `SELECT project_id,seq,plugin FROM (
+ (SELECT project_id,seq,'' AS plugin,updated_at FROM bot_jobs WHERE `+ready+` ORDER BY seq LIMIT 1)
+ UNION ALL
+ (SELECT project_id,seq,plugin_id,updated_at FROM site_bot_jobs WHERE `+ready+` ORDER BY updated_at,seq LIMIT 1)
+ ) q ORDER BY updated_at,seq LIMIT 1`).Scan(&j.project, &j.seq, &j.plugin)
 	if e == sql.ErrNoRows {
 		return nil
 	}
@@ -172,9 +215,12 @@ func (svc *aiService) runBot(ctx context.Context) error {
 	e = svc.withCreditLock(ctx, j.project, func(c *creditTx) error {
 		var state string
 		var credits int64
-		e := c.QueryRow(`SELECT conversation_id,session_id,incoming_id,mode,status,credits FROM bot_jobs
- WHERE project_id=$1 AND seq=$2 AND (status='pending' OR (status='running' AND updated_at<now()-interval '2 minutes'))
- FOR UPDATE SKIP LOCKED`, j.project, j.seq).Scan(&j.conversation, &j.session, &j.incoming, &j.mode, &state, &credits)
+		session := "session_id"
+		if j.plugin != "" {
+			session = "''"
+		}
+		e := c.QueryRow(`SELECT conversation_id,`+session+`,incoming_id,mode,status,credits FROM `+j.jobs()+`
+ WHERE project_id=$1 AND seq=$2 AND `+ready+` FOR UPDATE SKIP LOCKED`, j.project, j.seq).Scan(&j.conversation, &j.session, &j.incoming, &j.mode, &state, &credits)
 		if e == sql.ErrNoRows {
 			return nil
 		}
@@ -182,24 +228,24 @@ func (svc *aiService) runBot(ctx context.Context) error {
 			return e
 		}
 		if state == "running" {
-			return j.finish(c, "unknown", credits, nil, "")
+			return j.finish(c, "unknown", credits, nil, botInput{})
 		}
 		input, e = svc.botInput(c.Tx, j)
 		if e == sql.ErrNoRows {
-			return j.finish(c, "stale", 0, nil, "")
+			return j.finish(c, "stale", 0, nil, botInput{})
 		}
 		if e != nil {
 			return e
 		}
 		cost := input.preview.Credits
 		if len(input.preview.Sources) == 0 {
-			return j.finish(c, "no_match", 0, nil, "")
+			return j.finish(c, "no_match", 0, nil, botInput{})
 		}
 		if input.remaining < cost {
-			return j.finish(c, "cap", 0, nil, "")
+			return j.finish(c, "cap", 0, nil, botInput{})
 		}
 		if c.Balance < cost {
-			return j.finish(c, "insufficient", 0, nil, "")
+			return j.finish(c, "insufficient", 0, nil, botInput{})
 		}
 		_, e = c.Exec(`INSERT INTO credit_holds(project_id,ref,user_id,feature,rate_version,reserved)
  VALUES($1,$2,$3,'ai.bot',$4,$5)`, j.project, j.ref(), input.owner, input.preview.Rate, cost)
@@ -209,10 +255,10 @@ func (svc *aiService) runBot(ctx context.Context) error {
 		if e = c.record(ctx, "hold", "", j.ref(), -cost, cost); e != nil {
 			return e
 		}
-		if _, e = c.Exec("UPDATE bot_settings SET frozen=frozen+$2 WHERE project_id=$1", j.project, cost); e != nil {
+		if e = j.updateBudget(c, 0, cost); e != nil {
 			return e
 		}
-		_, e = c.Exec(`UPDATE bot_jobs SET status='running',credits=$3,sources=$4,updated_at=clock_timestamp() WHERE project_id=$1 AND seq=$2`, j.project, j.seq, cost, input.refs)
+		_, e = c.Exec(`UPDATE `+j.jobs()+` SET status='running',credits=$3,sources=$4,updated_at=clock_timestamp() WHERE project_id=$1 AND seq=$2`, j.project, j.seq, cost, input.refs)
 		reserved = e == nil
 		return e
 	})
@@ -292,20 +338,20 @@ func (in botInput) generate(ctx context.Context, mode string) (string, []string)
 func (svc *aiService) settleBot(ctx context.Context, j botJob, in botInput, state string, replies []string) error {
 	return svc.withCreditLock(ctx, j.project, func(c *creditTx) error {
 		var status string
-		e := c.QueryRow("SELECT status FROM bot_jobs WHERE project_id=$1 AND seq=$2 FOR UPDATE", j.project, j.seq).Scan(&status)
+		e := c.QueryRow("SELECT status FROM "+j.jobs()+" WHERE project_id=$1 AND seq=$2 FOR UPDATE", j.project, j.seq).Scan(&status)
 		if e != nil || status != "running" {
 			return e
 		}
 		cost := in.preview.Credits
 		if state == "unknown" {
-			return j.finish(c, state, cost, nil, "")
+			return j.finish(c, state, cost, nil, botInput{})
 		}
 		charge := cost
 		kind := "settle"
 		if state == "stale" || state == "rejected" {
 			charge = 0
 			kind = "release"
-		} else if state == "sent" || state == "candidate" {
+		} else if state == "sent" || state == "candidate" || j.plugin != "" && state == "handoff" {
 			now, e := svc.botInput(c.Tx, j)
 			if e != nil && e != sql.ErrNoRows {
 				return e
@@ -322,12 +368,12 @@ func (svc *aiService) settleBot(ctx context.Context, j botJob, in botInput, stat
 		if n, _ := res.RowsAffected(); n != 1 {
 			return problem(409, "Bot hold changed")
 		}
-		if _, e = c.Exec("UPDATE bot_settings SET spent=spent+$2,frozen=frozen-$3 WHERE project_id=$1", j.project, charge, cost); e != nil {
+		if e = j.updateBudget(c, charge, -cost); e != nil {
 			return e
 		}
 		if e = c.record(ctx, kind, "", j.ref(), cost-charge, -cost); e != nil {
 			return e
 		}
-		return j.finish(c, state, charge, replies, in.name)
+		return j.finish(c, state, charge, replies, in)
 	})
 }
