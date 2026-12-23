@@ -1,3 +1,10 @@
+<script>
+export function accountName(row) {
+  // Task rows have their own id alongside the account foreign key.
+  const id = row.account_id ?? row.id
+  return (row.channel === 'line' ? 'LINE' : 'WhatsApp') + ' · ' + row.name + ' · ' + id.slice(-6)
+}
+</script>
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {projectApi, state, t} from './client'
@@ -32,7 +39,6 @@ const clock = computed(() => new Intl.DateTimeFormat(locale.value,{
   hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'shortOffset'
 }))
 const stamp = v => v ? clock.value.format(new Date(v)) : '—'
-const accountName = a => (a.channel==='line'?'LINE':'WhatsApp')+' · '+a.name+' · '+a.id.slice(-6)
 const names = computed(() => new Map(report.value.accounts.map(a => [a.id,accountName(a)])))
 const dirty = computed(() => data.value && (from.value!==data.value.from || to.value!==data.value.to ||
   account.value!==data.value.account || status.value!==data.value.status || basis.value!==data.value.basis))

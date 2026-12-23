@@ -19,6 +19,13 @@ const server = await createServer({
   optimizeDeps:{noDiscovery:true,include:[]}
 })
 try {
+  const {accountName} = await server.ssrLoadModule('/src/HostingReport.vue')
+  for (const channel of ['line','whatsapp']) {
+    const account = {channel, id:'id-123456', name:'Support'}
+    const task = {...account, account_id:account.id, id:'task-987654'}
+    assert.equal(accountName(task),accountName(account))
+    assert(accountName(task).endsWith('123456'))
+  }
   const {state} = await server.ssrLoadModule('/src/client.js')
   const {titles} = await server.ssrLoadModule('/src/nav.js')
   const {default:App} = await server.ssrLoadModule('/src/App.vue')
