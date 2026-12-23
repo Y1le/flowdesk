@@ -47,6 +47,7 @@ const Alerts=pageComponent(()=>import('./Alerts.vue'))
 const Social=pageComponent(()=>import('./Social.vue'))
 const Issues=pageComponent(()=>import('./Issues.vue'))
 const Bindings=pageComponent(()=>import('./Bindings.vue'))
+const Roles=pageComponent(()=>import('./Roles.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -63,14 +64,18 @@ async function refresh(clear=false){
  try{
   const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:page.value==='/customer/list'?'/conversations':page.value==='/settings/team/members'?'/members':null
   if(!request)return
+  if(request==='/conversations'){
+   const [items,rights]=await Promise.all([projectApi(request),projectApi('/permissions')])
+   if(id===count){list.value=items;canExportContacts.value=rights.export_contacts===true}
+   return
+  }
   const data=await projectApi(request)
   if(id!==count)return
   if(request.startsWith('/reports'))report.value=data
-  else if(request==='/conversations')list.value=data
   else if(request==='/members')members.value=data
- }catch(e){if(id===count)failure(e)}finally{if(id===count)loading.value=false}
+ }catch(e){if(id===count){canExportContacts.value=false;if(e.status===403)list.value=[];failure(e)}}finally{if(id===count)loading.value=false}
 }
-const stageMembers=ref(null)
+const stageMembers=ref(null),canExportContacts=ref(false),exporting=ref(false)
 const filtered=computed(()=>list.value.filter(x=>(!stageMembers.value||stageMembers.value.has(x.contact_id))&&[x.name,x.email,x.note,...x.tags,x.last_message].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
 const visibleMembers=computed(()=>members.value.filter(x=>(x.name+x.email).toLowerCase().includes(search.value.toLowerCase())))
 const metrics=computed(()=>{
@@ -90,8 +95,16 @@ async function remove(m){
  if(!window.confirm(t('确认移除此客服？进行中的会话会退回未分配。','Remove agent? Open chats will return to the queue.')))return
  try{await projectApi('/members/'+m.id,'DELETE');await refresh()}catch(e){failure(e)}
 }
-function exportRows(){
- saveCsv('contacts.csv',[[t('姓名','Name'),t('邮箱','Email'),t('标签','Tags'),t('备注','Notes')],...filtered.value.map(x=>[x.name,x.email,x.tags.join(', '),x.note])])
+async function exportRows(){
+ if(!canExportContacts.value||exporting.value||!filtered.value.length)return
+ const ids=[...new Set(filtered.value.map(contact=>contact.contact_id))]
+ if(ids.length>5000){toast(t('每次最多导出 5000 人，请缩小筛选范围。','Filter to at most 5,000 customers before exporting.'));return}
+ exporting.value=true
+ try{
+  const rows=await projectApi('/contacts/export','POST',{ids})
+  saveCsv('contacts.csv',[[t('姓名','Name'),t('邮箱','Email'),t('标签','Tags'),t('备注','Notes')],...rows.map(x=>[x.name,x.email,(x.tags||[]).join(', '),x.note])])
+ }catch(e){if(e.status===403)canExportContacts.value=false;failure(e)}
+ finally{exporting.value=false}
 }
 watch(page,()=>{stageMembers.value=null;refresh(true)},{immediate:true})
 watch(()=>[days.value,state.version,state.project.timezone],()=>refresh())
@@ -155,12 +168,13 @@ onBeforeUnmount(()=>count++)
   <Social v-else-if="page==='/marketing/social-posts'"/>
   <Issues v-else-if="page==='/reports/issue-analysis'"/>
   <Bindings v-else-if="page==='/settings/team/bind-agents'"/>
+  <Roles v-else-if="page==='/settings/menu-permission'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
     <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">
     <button class="btn" @click="search=''">{{t('重置','Reset')}}</button>
-    <button class="btn" v-if="owner" @click="exportRows" :disabled="!filtered.length">{{t('导出','Export')}}</button>
+    <button class="btn" v-if="canExportContacts" @click="exportRows" :disabled="!filtered.length||exporting||loading">{{t('导出','Export')}}</button>
     <button class="btn primary" @click="refresh()">{{t('查询','Search')}}</button>
    </div>
    <p class="muted gap">{{t('共 ','Total ')}}{{filtered.length}}</p>

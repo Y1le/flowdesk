@@ -237,9 +237,6 @@ type publicTranscriptLine struct {
 }
 
 func (a *App) exportReceptions(r *http.Request, s Scope) (any, error) {
-	if s.Role != "owner" {
-		return nil, problem(403, "Owner access required")
-	}
 	var p struct{ IDs []string }
 	if err := decode(r, &p); err != nil {
 		return nil, err
@@ -257,12 +254,12 @@ func (a *App) exportReceptions(r *http.Request, s Scope) (any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	var owner bool
-	if err = tx.QueryRow(`SELECT role='owner' FROM members WHERE project_id=$1 AND user_id=$2 FOR SHARE`, s.Project, s.User).Scan(&owner); errors.Is(err, sql.ErrNoRows) || err == nil && !owner {
-		return nil, problem(403, "Owner access required")
-	}
+	access, err := exportRights(tx, s)
 	if err != nil {
 		return nil, err
+	}
+	if !access.Sessions {
+		return nil, problem(403, "Session export denied")
 	}
 	raw, err := json.Marshal(p.IDs)
 	if err != nil {

@@ -3,7 +3,8 @@ import { computed,ref,watch,onBeforeUnmount,onMounted } from 'vue'
 import { projectApi,state,t,toast,failure,go } from './client'
 import { messageText,saveCsv } from './chatCommon'
 
-const owner=computed(()=>state.project.role==='owner')
+const canExport=ref(false)
+let permissionRequest=0
 const tabs=computed(()=>({
   active:t('活跃会话','Active'), history:t('历史会话','History'), closed:t('已结束会话','Ended'),
   unassigned:t('未分配','Unassigned'),bot:t('机器人','Bot')
@@ -95,6 +96,7 @@ async function save(){
   }finally{busy.value=false;if(!disposed)load()}
 }
 async function download(){
+  if(!canExport.value||busy.value)return
   busy.value=true
   try{
     const lines=await projectApi('/sessions/export','POST',{ids:selected.value.map(x=>x.id)})
@@ -103,16 +105,28 @@ async function download(){
     saveCsv('chat-history',[[t('会话ID','Session ID'),state.project.timezone,t('发件人','Sender'),t('类型','Type'),t('消息','Message')],
       ...lines.map(m=>[m.session_id,when(m.created_at),m.author,m.kind,m.body])])
   }catch(e){
-    if(e.status===413)toast(t('一次最多导出 5000 条消息，请减少选择','Select at most 5,000 messages'))
+    if(e.status===403){canExport.value=false;toast(t('当前没有会话导出权限。','You no longer have permission to export sessions.'))}
+    else if(e.status===413)toast(t('一次最多导出 5000 条消息，请减少选择','Select at most 5,000 messages'))
     else failure(e)
   }finally{busy.value=false}
 }
 async function refresh(){
   load()
+  const id=++permissionRequest
+  projectApi('/permissions').then(rights=>{
+    if(!disposed&&id===permissionRequest)canExport.value=rights.export_sessions
+  }).catch(()=>{if(id===permissionRequest)canExport.value=false})
   try{members.value=await projectApi('/members')}catch(e){failure(e)}
 }
 onMounted(refresh)
 watch(()=>state.version,refresh)
+watch(()=>state.project.id,()=>{
+  canExport.value=false
+  mode.value=''
+  picked.value=[]
+  rows.value=[]
+  refresh()
+})
 watch(()=>state.project.timezone,()=>{draft.value=defaults();search()})
 onBeforeUnmount(()=>{disposed=true;serial++})
 </script>
@@ -159,7 +173,7 @@ onBeforeUnmount(()=>{disposed=true;serial++})
     <button class="btn primary"><i class="ri-search-line"></i>{{t('搜索','Search')}}</button>
     <button type="button" class="btn" @click="draft=defaults();search()">{{t('重置','Reset')}}</button>
     <button type="button" class="btn" :disabled="!selected.length||busy" @click="labels='';mode='batch'">{{t('批量操作','Bulk actions')}} {{selected.length||''}}</button>
-    <button v-if="owner" type="button" class="btn" :disabled="!selected.length||busy" @click="download"><i class="ri-download-2-line"></i>{{t('导出聊天记录','Export messages')}}</button>
+    <button v-if="canExport" type="button" class="btn" :disabled="!selected.length||busy" @click="download"><i class="ri-download-2-line"></i>{{t('导出聊天记录','Export messages')}}</button>
     <button class="btn" type="button" :aria-label="t('刷新','Refresh')" @click="refresh"><i class="ri-refresh-line"></i></button>
   </form>
   <div class="records" :aria-busy="loading">

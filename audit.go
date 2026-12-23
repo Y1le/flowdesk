@@ -19,6 +19,15 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"analysis.ai.consent":        {"ai", "修改会话分析授权", "Analysis consent changed"},
+	"website.bindings":           {"team", "更新网站渠道绑定", "Website bindings updated"},
+	"website.distribute":         {"team", "分配网站队列", "Website queue distributed"},
+	"role.created":               {"team", "创建客服角色", "Agent role created"},
+	"role.updated":               {"team", "修改客服角色", "Agent role updated"},
+	"role.deleted":               {"team", "删除客服角色", "Agent role deleted"},
+	"role.assigned":              {"team", "分配客服角色", "Agent role assigned"},
+	"role.unassigned":            {"team", "撤销客服角色", "Agent role removed"},
+	"contact.export":             {"customers", "导出客户", "Customers exported"},
 	"efficiency.parameters":      {"ai", "修改人力成本参数", "Labor assumptions updated"},
 	"alert.config":               {"service", "修改告警配置", "Alert rule updated"},
 	"alert.ack":                  {"service", "确认告警", "Alert acknowledged"},
