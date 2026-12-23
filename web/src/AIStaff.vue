@@ -105,7 +105,7 @@ function generate() {
 }
 function submitQuestion() {
   run(async valid => {
-    await projectApi('/knowledge/questions','POST',{title:question.value.trim(),library:libraries.value[0] || current.value.libraries[0]})
+    await projectApi('/knowledge/questions','POST',{title:question.value.trim(),staff_id:current.value.id,library:libraries.value[0] || current.value.libraries[0]})
     if (valid()) sent.value = true
   })
 }

@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -139,4 +142,148 @@ func TestKnowledgeConcurrentApproval(t *testing.T) {
 	if _, err = a.searchKnowledge(httptest.NewRequest("GET", "/", nil), s); err == nil {
 		t.Fatal("stale membership could search")
 	}
+}
+
+func TestKnowledgeQuestionGroupingReviewAndExport(t *testing.T) {
+	a := testApp(t)
+	a.sandbox = true
+	m := http.NewServeMux()
+	a.identityRoutes(m)
+	a.knowledgeRoutes(m)
+	srv := httptest.NewServer(m)
+	defer srv.Close()
+	owner, agent := newAPITester(t, srv.URL), newAPITester(t, srv.URL)
+	for _, client := range []apiTester{owner, agent} {
+		client.request("POST", "/api/auth/sandbox", result{}, nil, 200)
+	}
+	var me testIdentity
+	owner.request("GET", "/api/me", nil, &me, 200)
+	p := "/api/projects/" + me.Projects[0].ID
+	kb := p + "/knowledge"
+	q := kb + "/questions"
+	other := "/api/projects/" + me.Projects[1].ID + "/knowledge/questions"
+	var invite struct{ Token string }
+	owner.request("POST", p+"/invites", result{}, &invite, 200)
+	agent.request("POST", "/api/invites/accept", invite, nil, 200)
+	type group struct {
+		ID, Body, Response, Status string
+		Occurrences, Version       int
+		Discovered                 string `json:"discovered_at"`
+		Attention, Consensus       bool
+		Candidates                 []struct {
+			Body  string
+			Votes int
+		}
+	}
+	list := func(client apiTester, url string, want int) []group {
+		t.Helper()
+		var data struct {
+			Total int
+			Items []group
+		}
+		client.request("GET", url, nil, &data, 200)
+		if data.Total != want {
+			t.Fatalf("%s got %d, want %d", url, data.Total, want)
+		}
+		return data.Items
+	}
+	suggestion := result{"title": "Shipping?", "library": "FAQ", "body": "by Friday"}
+	owner.request("POST", q, suggestion, nil, 200)
+	owner.request("POST", q, suggestion, nil, 200)
+	if list(owner, q, 1)[0].Consensus {
+		t.Fatal("duplicate author should not form consensus")
+	}
+	suggestion["title"] = "SHIPPING?"
+	agent.request("POST", q, suggestion, nil, 200)
+	suggestion["body"] = "private old answer"
+	owner.request("POST", q, suggestion, nil, 200)
+	suggestion["body"] = "by Friday"
+	owner.request("POST", q, suggestion, nil, 200)
+	g := list(owner, q+"?flag=consensus&q=private+shipping", 1)[0]
+	if g.Occurrences != 5 || len(g.Candidates) != 2 || g.Candidates[0].Votes != 2 || !g.Consensus || !g.Attention || g.Body != "by Friday" || g.Discovered == "" {
+		t.Fatalf("unexpected candidates: %+v", g)
+	}
+	if own := list(agent, q, 1)[0]; own.Occurrences != 1 || len(own.Candidates) != 1 || own.Consensus {
+		t.Fatal("member saw other submissions")
+	}
+	list(agent, q+"?q=private", 0)
+	suggestion["library"] = "other"
+	owner.request("POST", q, suggestion, nil, 200)
+	another := list(owner, q+"?library=other", 1)[0]
+	list(owner, q, 2)
+	list(owner, other, 0)
+	accept := result{"id": g.ID, "version": 1, "occurrences": g.Occurrences, "decision": "approve", "body": "confirmed tomorrow"}
+	reject := result{"id": another.ID, "version": 1, "occurrences": 1, "decision": "reject", "body": "wrong library"}
+	batch := result{"items": []result{accept, reject}}
+	agent.request("POST", q+"/review", batch, nil, 403)
+	owner.request("POST", other+"/review", batch, nil, 409)
+	owner.request("POST", q+"/review", result{"items": []result{accept, accept}}, nil, 400)
+	owner.request("POST", q, suggestion, nil, 200)
+	owner.request("POST", q+"/review", batch, nil, 409)
+	list(owner, kb, 0)
+	list(owner, q, 2)
+	reject["occurrences"] = 2
+	owner.request("POST", q+"/review", batch, nil, 200)
+	owner.request("POST", q+"/review", batch, nil, 409)
+	list(owner, q, 0)
+	list(owner, q+"?status=all", 2)
+	list(owner, q+"?status=rejected", 1)
+	approved := list(agent, q+"?status=approved&q=tomorrow", 1)[0]
+	if approved.Response != "confirmed tomorrow" || approved.Occurrences != 1 || len(approved.Candidates) != 1 {
+		t.Fatalf("approved history: %+v", approved)
+	}
+	if list(owner, q+"?status=approved", 1)[0].Discovered != g.Discovered {
+		t.Fatal("approval changed discovery time")
+	}
+	list(owner, kb+"?q=tomorrow", 1)
+	list(owner, kb+"?q=Friday", 0)
+	owner.request("POST", other, result{"title": "tenant-secret", "library": "FAQ"}, nil, 200)
+	for i := range 22 {
+		owner.request("POST", q, result{"title": fmt.Sprintf("=SUM(%d)", i), "body": "@answer", "library": "FAQ"}, nil, 200)
+	}
+	if len(list(owner, q+"?page=2", 22)) != 2 {
+		t.Fatal("wrong page size")
+	}
+	agent.request("GET", q+"/export", nil, nil, 403)
+	res, err := owner.client.Get(srv.URL + q + "/export?lang=en&page=2&q=never&status=rejected")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	records, err := csv.NewReader(res.Body).ReadAll()
+	if err != nil || len(records) != 23 || !strings.Contains(records[0][0], "Customer question") {
+		t.Fatalf("export: %d rows, %v", len(records), err)
+	}
+	for _, record := range records[1:] {
+		if !strings.HasPrefix(record[0], "'=SUM(") || record[3] != "'@answer" {
+			t.Fatalf("unexpected CSV field: %v", record)
+		}
+	}
+}
+
+func TestKnowledgeStaffAndHandoffFilters(t *testing.T) {
+	f := newBotFixture(t)
+	f.a.knowledgeRoutes(f.mux)
+	q := "/knowledge/questions"
+	item := result{"title": "Ship", "library": "hidden", "staff_id": "staff", "body": "tomorrow"}
+	f.req("POST", q, item, 400)
+	item["library"] = "sales"
+	f.req("POST", q, item, 200)
+	item["staff_id"] = ""
+	f.req("POST", q, item, 200)
+	f.exec(`INSERT INTO bot_settings(project_id,owner_id,version,mode,candidates,staff_id,staff_version,ai_version,quote,price,rate,cap)
+ VALUES($1,$2,1,'suggest',1,'staff',1,1,'fixture',1,'fixture',1)`, f.owner.Project, f.owner.User)
+	f.receive("shipping", "ship")
+	f.exec("UPDATE bot_jobs SET status='handoff' WHERE project_id=$1", f.owner.Project)
+	data := f.req("GET", q+"?staff_id=staff&flag=handoff", nil, 200)
+	if data["total"] != float64(1) {
+		t.Fatalf("handoff missing: %v", data)
+	}
+	row := data["items"].([]any)[0].(map[string]any)
+	if row["staff_name"] != "Robin" || row["transfers"] != float64(1) || row["attention"] != true {
+		t.Fatalf("wrong staff attribution: %v", row)
+	}
+	f.req("GET", q+"?size=999", nil, 400)
+	f.req("GET", q+"?status=unknown", nil, 400)
+	f.req("GET", q+"?flag=unknown", nil, 400)
 }
