@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {defaultMenu, readMenu, saveMenu, move, navigation, subpaths} from '../src/menu.js'
+import {defaultMenu, readMenu, saveMenu, move, dropIndex, navigation, subpaths} from '../src/menu.js'
 const data = new Map()
 const storage = {getItem:key=>data.get(key), setItem:(key,value)=>data.set(key,value)}
 const groups = [{items:[{path:'home',paths:['home']},{path:'crm',paths:['crm','orders','cases']}]}]
@@ -23,4 +23,11 @@ assert.equal(saveMenu('member','one',pref,{setItem(){throw Error('full')}}),fals
 const corrupt = readMenu('member','one',{getItem:()=>JSON.stringify({pins:['orders','orders','missing'],children:{crm:42},hidden:23})})
 assert.deepEqual(items(corrupt),['home','crm','pin:orders'])
 assert.deepEqual(items({...pref,pins:[]}),['crm'])
+const drag={group:1,parent:'crm'}
+assert.equal(dropIndex(drag,{group:'1',parent:'crm',order:'4'}),4)
+assert.equal(dropIndex(drag,{group:'0',parent:'crm',order:'4'}),-1)
+assert.equal(dropIndex(drag,{group:'1',parent:'',order:'0'}),-1)
+assert.equal(dropIndex(drag,undefined),-1)
+assert.equal(dropIndex({group:0},{group:'0',parent:'',order:'0'}),0)
+assert.equal(dropIndex({group:0},{group:'0',parent:'',order:''}),-1)
 console.log('Menu visibility, promotions, ordering, storage isolation and recovery passed')

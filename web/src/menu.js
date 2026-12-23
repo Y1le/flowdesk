@@ -30,6 +30,13 @@ export function move(list,from,to) {
   return copy
 }
 
+// A handle can only move rows within its original section and submenu.
+export function dropIndex(source,target) {
+  if (!target || target.group!==String(source.group) || target.parent!==(source.parent||'')) return -1
+  const index=Number(target.order)
+  return Number.isSafeInteger(index) && index>=0 && String(index)===target.order ? index : -1
+}
+
 function ordered(list,keys,key) {
   const rank=new Map(keys.map((id,index)=>[id,index]))
   return list.slice().sort((a,b)=>(rank.get(key(a))??Infinity)-(rank.get(key(b))??Infinity))
