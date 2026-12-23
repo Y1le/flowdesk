@@ -19,6 +19,8 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"referral.changed":           {"marketing", "更改邀请链接", "Referral link changed"},
+	"referral.accepted":          {"marketing", "确认分销邀请", "Referral accepted"},
 	"diversion.saved":            {"marketing", "保存分流链接", "Routing link saved"},
 	"friend.import":              {"marketing", "导入好友名单", "Friend list imported"},
 	"friend.exclude":             {"marketing", "登记好友退订", "Friend request opt-out recorded"},

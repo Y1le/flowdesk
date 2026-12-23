@@ -52,6 +52,7 @@ const SocialReport=pageComponent(()=>import('./SocialReport.vue'))
 const SMS=pageComponent(()=>import('./SMS.vue'))
 const FriendImport=pageComponent(()=>import('./FriendImport.vue'))
 const Diversion=pageComponent(()=>import('./Diversion.vue'))
+const Referrals=pageComponent(()=>import('./Referrals.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -177,6 +178,7 @@ onBeforeUnmount(()=>count++)
   <SMS v-else-if="page==='/marketing/sms'"/>
   <FriendImport v-else-if="page==='/marketing/batch-add-friends'"/>
   <Diversion v-else-if="page==='/marketing/diversion'"/>
+  <Referrals v-else-if="page==='/share'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

@@ -73,9 +73,17 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 			return nil, problem(429, "Please try again later")
 		}
 	}
-	var p struct{ Name, Email, Password, Project, Timezone string }
+	var p struct {
+		Name, Email, Password, Project, Timezone, Referral string
+		ConfirmReferral                                    bool `json:"confirm_referral"`
+	}
 	if e := decode(r, &p); e != nil {
 		return nil, e
+	}
+	if p.Referral != "" || p.ConfirmReferral {
+		if mode != "register" || !p.ConfirmReferral || len(p.Referral) != 32 {
+			return nil, problem(400, "Invalid invitation")
+		}
 	}
 	p.Email = strings.ToLower(strings.TrimSpace(p.Email))
 	p.Name = strings.TrimSpace(p.Name)
@@ -140,8 +148,14 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 		if _, e = tx.ExecContext(ctx, "INSERT INTO users(id,name,email,digest,salt,sandbox) VALUES($1,$2,$3,$4,$5,$6)", uid, p.Name, p.Email, hash, salt, sandbox); e != nil {
 			return nil, uniqueErr(e)
 		}
-		if _, e = insertProject(tx, tenant, uid, p.Project, p.Timezone); e != nil {
+		var firstProject string
+		if firstProject, e = insertProject(tx, tenant, uid, p.Project, p.Timezone); e != nil {
 			return nil, e
+		}
+		if p.ConfirmReferral {
+			if e = attributeReferral(tx, Scope{firstProject, uid, "owner"}, p.Referral); e != nil {
+				return nil, e
+			}
 		}
 		if sandbox {
 			if _, e = insertProject(tx, tenant, uid, "North America", "America/New_York"); e != nil {
