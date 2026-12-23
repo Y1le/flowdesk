@@ -4,6 +4,7 @@ package main
 // workers. Both processes must use the same approved account configuration.
 // A zero value leaves every external integration disconnected.
 type serviceAdapters struct {
+	proxy     ProxyProvider
 	accounts  []HostedAuthorizationProvider
 	messaging ChannelBotProvider
 	hosting   map[string]hostingAdapter

@@ -60,6 +60,10 @@ try {
           assert(body.includes(lang==='zh'?'待接入':'Integration pending'))
         }
       }
+      if (path==='/channels/proxy_manage') {
+        assert(body.includes(lang==='zh'?'添加代理':'Add proxy'))
+        assert.equal((body.match(/<th[ >]/g)||[]).length,12)
+      }
       if (path==='/channels/plugin') {
         assert(body.includes('http://127.0.0.1:8317/embed.js'))
         assert(body.includes('/widget/'+state.project.widget_key+'?lang='+lang))
@@ -95,7 +99,7 @@ try {
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/,route)
     assert(!agentItems.some(item=>item.paths.includes(route)))
   }
-  for (const path of ['/nurture/accounts','/nurture/report','/nurture/overview','/settings/team/ai-qc','/settings/team/appstore','/ai-agent/business-api','/settings/openapi','/data-migration','/share','/marketing/diversion','/marketing/batch-add-friends','/settings/menu-permission','/settings/team/bind-agents','/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
+  for (const path of ['/channels/proxy_manage','/nurture/accounts','/nurture/report','/nurture/overview','/settings/team/ai-qc','/settings/team/appstore','/ai-agent/business-api','/settings/openapi','/data-migration','/share','/marketing/diversion','/marketing/batch-add-friends','/settings/menu-permission','/settings/team/bind-agents','/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
   }

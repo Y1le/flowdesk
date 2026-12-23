@@ -138,6 +138,7 @@ func (a *App) handler(static http.Handler) http.Handler {
 	a.operations(m)
 	a.hostedAccountRoutes(m, a.adapters.accounts...)
 	a.channelBotRoutes(m)
+	a.proxyRoutes(m)
 	a.hostingReportRoutes(m)
 	a.hostingRoutes(m)
 	a.whatsAppRoutes(m)

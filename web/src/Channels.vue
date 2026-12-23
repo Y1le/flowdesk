@@ -2,9 +2,10 @@
 import {ref,computed} from 'vue'
 import {state,t,go,toast} from './client'
 import {subpaths} from './menu'
-import {sections} from './nav'
+import ProxyManager from './ProxyManager.vue'
+import {availableSections} from './nav'
 import {official,hosted} from './channels'
-const pages=computed(()=>subpaths(sections.flatMap(g=>g.items).find(i=>i.path==='/channels/overview'),state.menu))
+const pages=computed(()=>subpaths(availableSections().flatMap(g=>g.items).find(i=>i.path==='/channels/overview'),state.menu))
 const icons={'/channels/overview':['links','社媒','Social channels'],'/channels/plugin':['chat-3','网站客服','Website chat'],'/channels/proxy_manage':['global','代理管理','Proxy settings']}
 const q=ref(''),selected=ref(null)
 const localSite=['localhost','127.0.0.1','[::1]'].includes(location.hostname)
@@ -18,11 +19,15 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
 <div class="channels">
  <aside class="channel-menu" v-if="pages.length">
   <h3>{{t('集成','Integrations')}}</h3>
-  <button v-for="row in pages.map(p=>[p,...icons[p]])" :key="row[0]" :class="{chosen:state.route===row[0]}" @click="go(row[0])">
+  <template v-for="row in pages.filter(p=>p!=='/channels/proxy_manage').map(p=>[p,...icons[p]])" :key="row[0]">
+  <p v-if="row[0]==='/channels/plugin'" class="group-title">{{t('已添加渠道','Connected channels')}}</p>
+  <button :class="{chosen:state.route===row[0]}" @click="go(row[0])">
    <i :class="'ri-'+row[1]+'-line'"></i>{{t(row[2],row[3])}}<small v-if="row[0]==='/channels/plugin'">{{state.project.widget_enabled?1:0}}</small>
   </button>
+  </template>
  </aside>
- <section class="bodypage">
+ <ProxyManager v-if="state.route==='/channels/proxy_manage'" :key="state.project.id"/>
+ <section v-else class="bodypage">
   <template v-if="state.route==='/channels/overview'">
    <div class="banner">
     <div><h2>{{t('连接全球客户，从这里开始','Connect with customers everywhere')}}</h2>
@@ -30,7 +35,7 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
     <button class="btn primary" @click="go('/channels/plugin')">{{t('接入网站客服','Set up website chat')}} <i class="ri-arrow-right-line"></i></button></div>
     <div class="orb"><img src="/brand.svg" width="90" alt=""><i class="ri-telegram-fill"></i><i class="ri-whatsapp-line"></i><i class="ri-mail-fill"></i></div>
    </div>
-   <div class="hrow"><h3 class="grow">{{t('热门推荐','Recommended')}}</h3><input v-model="q" class="field" :placeholder="t('搜索 32 个接入入口','Search 32 integrations')"></div>
+   <div class="hrow"><h3 class="grow">{{t('热门推荐','Recommended')}}</h3><button v-if="pages.includes('/channels/proxy_manage')" class="btn" @click="go('/channels/proxy_manage')"><i class="ri-global-line"></i>{{t('代理管理','Proxy management')}}</button><input v-model="q" class="field" :placeholder="t('搜索 32 个接入入口','Search 32 integrations')"></div>
    <div class="featured" v-if="!q">
     <button v-for="c in [hosted[0],hosted[1],official[0],official[1]]" :key="c[0]" @click="open(c)" :style="{'--hue':c[3]}">
      <i :class="'ri-'+c[2]+'-line'"></i><strong>{{t(c[0],c[1])}}</strong>
@@ -58,7 +63,7 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
    <div class="hrow"><button class="btn" @click="copy(snippet)">{{t('复制代码','Copy script')}}</button><button class="btn" @click="go('/settings/team/system')">{{t('系统设置','Settings')}}</button></div>
    <p class="muted" v-if="localSite">{{t('当前地址仅限本机测试。对外嵌入需使用正式 HTTPS 域名。','This address is local. Use a public HTTPS domain for production.')}}</p>
   </div>
-  <div v-else class="card stacked"><h3>{{t('代理管理','Proxy settings')}}</h3><p class="muted">{{t('当前未配置授权托管商，暂无可管理的连接。','Select an authorized hosting provider before managing connections.')}}</p><button class="btn" @click="go('/channels/overview')">{{t('查看渠道','Browse channels')}}</button></div>
+
  </section>
  <div v-if="selected" class="shade modal" @click.self="selected=null">
   <div class="sheet">
@@ -73,8 +78,8 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
 </template>
 <style scoped>
 .channels{display:flex;min-height:0;height:100%;border-radius:14px;overflow:hidden;background:#eaf0f6}
-.channel-menu{width:210px;background:#f8fafc;padding:21px 10px;flex:none}.channel-menu h3{margin:0 10px 18px}
-.channel-menu button{width:100%;display:flex;align-items:center;gap:9px;padding:12px;border-radius:8px;color:#475569}.channel-menu button.chosen,.channel-menu button:hover{color:#2563eb;background:#eff6ff}
+.channel-menu{width:210px;background:white;border-right:1px solid #edf0f4;padding:21px 10px;flex:none}.channel-menu h3{margin:0 10px 18px}
+.group-title{color:#8791a1;margin:20px 10px 6px;font-size:12px}.channel-menu button{width:100%;display:flex;align-items:center;gap:9px;padding:12px;border-radius:8px;color:#475569}.channel-menu button.chosen,.channel-menu button:hover{color:#2563eb;background:#eff6ff}
 .channel-menu small{margin-left:auto;background:#eef9ea;color:#4b9050;padding:3px 6px;border-radius:4px}
 .bodypage{flex:1;min-width:0;overflow:auto;padding:28px clamp(18px,3vw,46px)}
 .banner{background:linear-gradient(105deg,#cce4ff,#e9f6ff 47%,#b7d9ff);padding:25px 34px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;overflow:hidden;margin-bottom:26px}
@@ -88,5 +93,5 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
 .featured button{flex-direction:column;background:linear-gradient(120deg,var(--hue),color-mix(in srgb,var(--hue) 70%,#6dfae2));color:white;min-height:185px}
 .featured button>i,.tiles button>i{font-size:29px}.featured strong{font-size:16px}.featured span{font-size:13px}.featured em{display:flex;align-items:center;gap:6px;font-style:normal;color:#2563eb;background:white;padding:6px 14px;border-radius:20px;margin-top:auto;font-size:12px}
 .tiles{grid-template-columns:repeat(auto-fill,minmax(min(212px,100%),1fr))}.tiles strong{display:block;margin-bottom:4px}.tiles small{font-size:10px;color:#b7791f}.bodypage>h3{margin-bottom:10px}
-@media(max-width:800px){.channels{flex-direction:column}.channel-menu{display:flex;width:100%;padding:5px;overflow:auto}.channel-menu h3,.orb{display:none}.channel-menu button{width:auto;white-space:nowrap;padding:10px}.bodypage{padding:14px}.banner{padding:20px}.featured,.tiles{grid-template-columns:1fr 1fr}.featured button,.tiles button{padding:11px}.tiles button{flex-direction:column;gap:6px}}
+@media(max-width:800px){.channels{flex-direction:column}.channel-menu{display:flex;width:100%;padding:5px;overflow:auto}.channel-menu h3,.group-title,.orb{display:none}.channel-menu button{width:auto;white-space:nowrap;padding:10px}.bodypage{padding:14px}.banner{padding:20px}.featured,.tiles{grid-template-columns:1fr 1fr}.featured button,.tiles button{padding:11px}.tiles button{flex-direction:column;gap:6px}}
 </style>

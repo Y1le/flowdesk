@@ -136,6 +136,7 @@ onBeforeUnmount(()=>{generation++;clearInterval(timer)})
     <p class="muted" v-if="a.task">{{t('请先在托管中心停止任务并核对结果，再断开或重新授权。','Stop and reconcile the task in Hosting center before disconnecting or reauthorizing.')}}</p>
     <p class="muted" v-if="!canBind(a)">{{t('成员访问已暂停。确认原账号授权后，保留的成员绑定将恢复。','Agent access is suspended. Verifying the original account restores retained bindings.')}}</p>
     <div class="hrow">
+     <button class="btn" v-if="canBind(a)" :disabled="busy" @click="state.proxyFocus={project:state.project.id,id:a.id};go('/channels/proxy_manage')">{{t('换代理','Change proxy')}}</button>
      <button class="btn" :disabled="busy" :aria-expanded="editing===a.id" @click="edit(a)">{{t('绑定客服','Bound agents')}} · {{a.members.length}}</button>
      <button v-if="current(a)!=='revoked'" class="btn" :disabled="busy||!configured(a)" @click="run('/'+a.id+'/status',{version:a.version})">{{t('核对状态','Check status')}}</button>
      <button class="btn" :disabled="busy||!configured(a)||held(a)||!!a.task||!!pending(a.channel)" @click="run('/begin',{channel:a.channel,account_id:a.id,version:a.version})">{{t('重新授权','Reauthorize')}}</button>
