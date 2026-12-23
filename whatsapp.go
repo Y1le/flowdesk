@@ -48,21 +48,43 @@ const waFilter = ` AND ($3='' OR c.account_id=$3)
  AND ($5='' OR a.channel=$5)
  AND ($6='' OR $6=ANY(c.tags)) AND ($7='' OR c.source_group=$7)
  AND ($8='' OR c.stage_id=$8)
- AND ($9='' OR strpos(lower(concat_ws(' ',c.name,c.phone,c.id,c.one_id,c.external_id)),lower($9))>0)
+ AND ($9='' OR strpos(lower(concat_ws(' ',c.name,c.note,c.phone,c.id,c.one_id,c.external_id)),lower($9))>0)
  AND ($10='' OR c.country=$10) AND ($11='' OR c.source=$11)
  AND ($12='' OR (CASE WHEN $14='last' THEN c.last_at ELSE c.created_at END)>=nullif($12,'')::date::timestamp AT TIME ZONE p.timezone)
  AND ($13='' OR (CASE WHEN $14='last' THEN c.last_at ELSE c.created_at END)<(nullif($13,'')::date+1)::timestamp AT TIME ZONE p.timezone)
- AND ($15='' OR c.language=$15) AND ($16::text[] IS NULL OR c.id=ANY($16)) `
+ AND ($15='' OR c.language=$15) AND ($16::text[] IS NULL OR c.id=ANY($16))
+ AND ($17='' OR strpos(regexp_replace(c.phone,'[^0-9]','','g'),$17)>0) `
+
+const waLatestMessages = `,
+ (SELECT json_build_object('body',m.body,'created_at',m.created_at) FROM wa_messages m
+  WHERE m.project_id=c.project_id AND m.account_id=c.account_id AND m.contact_id=c.id
+   AND m.direction='in' AND m.state='received' ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_customer,
+ (SELECT json_build_object('body',m.body,'created_at',m.created_at) FROM wa_messages m
+  WHERE m.project_id=c.project_id AND m.account_id=c.account_id AND m.contact_id=c.id
+   AND m.direction='out' AND m.state IN ('accepted','delivered') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_agent `
 
 func (w *waService) people(r *http.Request, s Scope) (any, error) {
 	export := r.Method == "POST"
 	q := r.URL.Query()
-	offset := 0
+	offset, limit := 0, 20
 	var e error
 	if q.Get("offset") != "" {
 		offset, e = strconv.Atoi(q.Get("offset"))
 		if e != nil || offset < 0 || offset > 100000000 {
 			return nil, problem(400, "Invalid offset")
+		}
+	}
+	if q.Get("size") != "" {
+		limit, e = strconv.Atoi(q.Get("size"))
+		if e != nil || limit < 1 || limit > 100 {
+			return nil, problem(400, "Invalid size")
+		}
+	}
+	phone := strings.TrimSpace(q.Get("phone"))
+	if phone != "" {
+		phone = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(strings.TrimPrefix(phone, "+"))
+		if phone == "" || len(phone) > 160 || strings.Trim(phone, "0123456789") != "" {
+			return nil, problem(400, "Invalid phone")
 		}
 	}
 	if q.Get("from") != "" && q.Get("to") != "" && q.Get("from") > q.Get("to") {
@@ -89,7 +111,7 @@ func (w *waService) people(r *http.Request, s Scope) (any, error) {
 			return nil, problem(400, "Invalid selection")
 		}
 	}
-	args = append(args, selection.IDs)
+	args = append(args, selection.IDs, phone)
 	tx, e := w.begin(r, s)
 	if e != nil {
 		return nil, e
@@ -110,18 +132,19 @@ func (w *waService) people(r *http.Request, s Scope) (any, error) {
 	if e = tx.QueryRow("SELECT count(*)"+waReadable+waFilter, args...).Scan(&total); e != nil {
 		return nil, e
 	}
-	limit := 50
+	messages := waLatestMessages
 	if export {
 		if total > 10000 {
 			return nil, problem(400, "Narrow the selection")
 		}
 		limit = 10001
 		offset = 0
+		messages = ""
 	}
 	var people json.RawMessage
 	e = tx.QueryRow(`SELECT coalesce(json_agg(x),'[]') FROM (SELECT c.id,c.name,c.account_id,a.channel,a.name AS account,c.external_id,c.phone,c.one_id,
- c.source,c.source_group,c.language,c.country,c.tags,c.stage_id,c.created_at,c.last_at,c.version `+waReadable+waFilter+
-		` ORDER BY c.last_at DESC NULLS LAST,c.id LIMIT $17 OFFSET $18)x`, append(args, limit, offset)...).Scan(&people)
+ c.source,c.source_group,c.language,c.country,c.tags,c.stage_id,c.note,c.created_at,c.updated_at,c.last_at,c.version `+messages+waReadable+waFilter+
+		` ORDER BY c.last_at DESC NULLS LAST,c.id LIMIT $18 OFFSET $19)x`, append(args, limit, offset)...).Scan(&people)
 	if e != nil {
 		return nil, e
 	}
@@ -157,20 +180,25 @@ type waSelection struct {
 type waBatch struct {
 	Items  []waSelection `json:"items"`
 	Action string        `json:"action"`
-	Value  string        `json:"value"`
+	Value  *string       `json:"value"`
 }
 
 func (w *waService) batch(r *http.Request, s Scope) (any, error) {
 	var in waBatch
-	if decode(r, &in) != nil || len(in.Items) < 1 || len(in.Items) > 100 {
+	if decode(r, &in) != nil || len(in.Items) < 1 || len(in.Items) > 100 || in.Value == nil {
 		return nil, problem(400, "Invalid selection")
 	}
-	in.Value = strings.TrimSpace(in.Value)
-	if !validTitle(in.Value) || !chatText(in.Value, 64) {
+	value := strings.TrimSpace(*in.Value)
+	if in.Action != "note" && (!validTitle(value) || !chatText(value, 64)) {
 		return nil, problem(400, "Invalid value")
 	}
 	update, event := "", "contact.updated"
 	switch in.Action {
+	case "note":
+		if len(in.Items) != 1 || !chatText(value, 2000) {
+			return nil, problem(400, "Invalid note")
+		}
+		update = `note=$5`
 	case "tag":
 		update = `tags=array_append(array_remove(tags,$5),$5)`
 	case "untag":
@@ -188,7 +216,7 @@ func (w *waService) batch(r *http.Request, s Scope) (any, error) {
 	defer tx.Rollback()
 	if in.Action == "stage" {
 		var ok bool
-		if e = tx.QueryRow("SELECT EXISTS(SELECT FROM lifecycle_stages WHERE project_id=$1 AND id=$2 AND enabled)", s.Project, in.Value).Scan(&ok); e != nil {
+		if e = tx.QueryRow("SELECT EXISTS(SELECT FROM lifecycle_stages WHERE project_id=$1 AND id=$2 AND enabled)", s.Project, value).Scan(&ok); e != nil {
 			return nil, e
 		}
 		if !ok {
@@ -203,7 +231,7 @@ func (w *waService) batch(r *http.Request, s Scope) (any, error) {
 			return nil, problem(400, "Invalid selection")
 		}
 		seen[v.ID] = true
-		res, e := tx.Exec(`UPDATE wa_people SET version=version+1,`+update+` WHERE project_id=$1 AND channel_allowed(project_id,account_id,$2) AND id=$3 AND version=$4 AND EXISTS(SELECT FROM channel_accounts a WHERE a.project_id=wa_people.project_id AND a.id=wa_people.account_id AND a.channel IN ('whatsapp','whatsapp_api'))`, s.Project, s.User, v.ID, v.Version, in.Value)
+		res, e := tx.Exec(`UPDATE wa_people SET version=version+1,`+update+` WHERE project_id=$1 AND channel_allowed(project_id,account_id,$2) AND id=$3 AND version=$4 AND EXISTS(SELECT FROM channel_accounts a WHERE a.project_id=wa_people.project_id AND a.id=wa_people.account_id AND a.channel IN ('whatsapp','whatsapp_api'))`, s.Project, s.User, v.ID, v.Version, value)
 		if e != nil {
 			return nil, e
 		}

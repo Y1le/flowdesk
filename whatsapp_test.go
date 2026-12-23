@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -175,5 +176,102 @@ func TestWhatsAppReceiptAndReplay(t *testing.T) {
 	data, _ := json.Marshal(v)
 	if !strings.Contains(string(data), "delivered") || strings.Contains(string(data), "confirmation") {
 		t.Fatal("receipt privacy")
+	}
+}
+
+func TestWhatsAppPhoneAndPagination(t *testing.T) {
+	w, owner, agent, mock, id := waSetup(t)
+	mock.event.Account, mock.event.Phone = "second", "+86 138-0013-8000"
+	waInbound(t, w)
+	_, err := w.db.Exec(`UPDATE wa_people SET phone='+86 138-0013-8000' WHERE project_id=$1 AND id=$2`, owner.Project, id)
+	chatMust(t, err)
+	_, err = w.db.Exec(`INSERT INTO wa_people(project_id,account_id,id,external_id,name)
+ SELECT $1,'account','contact-'||i,'visitor-'||i,'1380013' FROM generate_series(1,20) i`, owner.Project)
+	chatMust(t, err)
+	for _, tc := range []struct {
+		query         string
+		total, length int
+	}{
+		{"", 21, 20}, {"offset=20", 21, 1}, {"size=50", 21, 21}, {"size=1&offset=1", 21, 1},
+		{"phone=%2B86138", 1, 1}, {"phone=1380013", 1, 1}, {"phone=1380013&country=GB", 1, 1}, {"phone=1380013&country=CN", 0, 0},
+	} {
+		v, err := w.people(httptest.NewRequest("GET", "/?"+tc.query, nil), agent)
+		chatMust(t, err)
+		var rows []result
+		chatMust(t, json.Unmarshal(v.(result)["items"].(json.RawMessage), &rows))
+		if v.(result)["total"] != tc.total || len(rows) != tc.length || tc.total == 1 && rows[0]["id"] != id {
+			t.Fatalf("query %q total %v items %v", tc.query, v.(result)["total"], rows)
+		}
+	}
+	for _, q := range []string{"size=0", "size=101", "size=NaN", "phone=abc", "phone=%2B", "offset=-1"} {
+		_, err := w.people(httptest.NewRequest("GET", "/?"+q, nil), agent)
+		chatStatus(t, err, 400)
+	}
+}
+
+func TestWhatsAppNoteAndLastMessages(t *testing.T) {
+	w, owner, agent, mock, id := waSetup(t)
+	other := testProject(t, w.App)
+	mock.event.Account, mock.event.Body = "second", "private chat"
+	second := waInbound(t, w)["contact"].(string)
+	_, err := w.db.Exec(`INSERT INTO wa_messages(project_id,account_id,contact_id,id,request_id,direction,state,body,created_at)
+ SELECT $1,'account',$2,k,k,direction,state,body,now()+delay*interval '1 minute'
+ FROM (VALUES ('a','in','received','new question',1),('b','out','accepted','first reply',2),
+ ('c','out','delivered','last reply',3),('d','out','failed','failed reply',4),
+ ('e','out','pending','unsent reply',5),('f','out','unknown','uncertain reply',6)) AS m(k,direction,state,body,delay)`, owner.Project, id)
+	chatMust(t, err)
+	list := func(s Scope) []result {
+		t.Helper()
+		v, err := w.people(httptest.NewRequest("GET", "/?account=account", nil), s)
+		chatMust(t, err)
+		var rows []result
+		chatMust(t, json.Unmarshal(v.(result)["items"].(json.RawMessage), &rows))
+		return rows
+	}
+	before := list(agent)[0]
+	if before["last_customer"].(map[string]any)["body"] != "new question" || before["last_agent"].(map[string]any)["body"] != "last reply" {
+		t.Fatalf("wrong latest messages %v", before)
+	}
+	update := func(s Scope, contact string, version int, note string, ok bool) {
+		t.Helper()
+		body, err := json.Marshal(result{"action": "note", "items": []waSelection{{ID: contact, Version: version}}, "value": note})
+		chatMust(t, err)
+		v, err := w.batch(waRequest("", string(body)), s)
+		chatMust(t, err)
+		if (len(v.(result)["done"].([]string)) == 1) != ok {
+			t.Fatalf("note update result %v", v)
+		}
+	}
+	update(agent, second, 1, "private", false)
+	update(other, id, 1, "foreign", false)
+	update(agent, id, 1, "  follow-up  ", true)
+	update(owner, id, 1, "stale", false)
+	after := list(agent)[0]
+	if after["note"] != "follow-up" || after["updated_at"] == before["updated_at"] || after["last_at"] != before["last_at"] {
+		t.Fatalf("note or time mismatch %v", after)
+	}
+	all := customerHTTP(t, w.App, agent)("GET", "?q=follow-up", nil, 200)
+	if all.Total != 1 || all.Items[0]["id"] != id || all.Items[0]["note"] != "follow-up" {
+		t.Fatalf("customer list mismatch %v", all)
+	}
+	export, err := w.people(httptest.NewRequest("POST", "/?phone=10000&q=follow-up", strings.NewReader("{}")), owner)
+	chatMust(t, err)
+	items := string(export.(result)["items"].(json.RawMessage))
+	if export.(result)["total"] != 1 || !strings.Contains(items, "follow-up") || strings.Contains(items, "last_agent") || strings.Contains(items, "last_customer") {
+		t.Fatalf("wrong export %s", items)
+	}
+	for _, note := range []string{"null", strconv.Quote(strings.Repeat("x", 2001))} {
+		_, err = w.batch(waRequest("", `{"action":"note","items":[{"id":"`+id+`","version":2}],"value":`+note+`}`), agent)
+		chatStatus(t, err, 400)
+	}
+	_, err = w.db.Exec("UPDATE channel_accounts SET expires_at=now()-interval '1 second' WHERE project_id=$1 AND id='account'", owner.Project)
+	chatMust(t, err)
+	update(agent, id, 2, "expired", false)
+	if len(list(agent)) != 0 || list(owner)[0]["note"] != "follow-up" {
+		t.Fatal("wrong access after expiry")
+	}
+	update(owner, id, 2, "", true)
+	if list(owner)[0]["note"] != "" || mock.sends != 0 {
+		t.Fatal("note not cleared or unexpected message")
 	}
 }

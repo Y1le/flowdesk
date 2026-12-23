@@ -54,17 +54,18 @@ const customerRows = customerAccounts + `,
  ) last_message ON true
  WHERE d.project_id=$1 AND (d.customer_deleted_at IS NOT NULL)=$4
  UNION ALL
- SELECT 'channel:'||d.id,d.id,d.name,'','',d.tags,d.stage_id,d.created_at,d.customer_deleted_at,
+ SELECT 'channel:'||d.id,d.id,d.name,'',d.note,d.tags,d.stage_id,d.created_at,d.customer_deleted_at,
  d.account_id,a.channel,a.name,NULL,last_message.state,
  (SELECT m.actor FROM wa_messages m WHERE m.project_id=d.project_id AND m.account_id=d.account_id AND m.contact_id=d.id
   AND m.direction='out' AND m.actor IS NOT NULL AND m.state IN ('accepted','delivered') ORDER BY m.created_at DESC,m.id DESC LIMIT 1),
  d.phone,d.one_id,d.external_id,d.country,'',d.language,'',d.source_group,
  d.last_at,last_message.body,
  (SELECT m.created_at FROM wa_messages m WHERE m.project_id=d.project_id AND m.account_id=d.account_id AND m.contact_id=d.id
-  AND m.direction='in' ORDER BY m.created_at DESC LIMIT 1)
+  AND m.direction='in' AND m.state='received' ORDER BY m.created_at DESC LIMIT 1)
  FROM wa_people d JOIN accounts a ON a.id=d.account_id AND a.channel<>'website'
  LEFT JOIN LATERAL (
   SELECT m.state,m.body FROM wa_messages m WHERE m.project_id=d.project_id AND m.account_id=d.account_id AND m.contact_id=d.id
+  AND m.state IN ('received','accepted','delivered')
   ORDER BY m.created_at DESC,m.id DESC LIMIT 1
  ) last_message ON true
  WHERE d.project_id=$1 AND (d.customer_deleted_at IS NOT NULL)=$4
