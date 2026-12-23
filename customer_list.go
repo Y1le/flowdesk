@@ -19,8 +19,11 @@ func (a *App) customerListRoutes(m *http.ServeMux) {
 
 // Keep the website grant separate. A member may manage a channel without any website access.
 const customerAccounts = `WITH accounts AS (
- SELECT 'website'::text AS id,'website'::text AS channel,p.name
- FROM projects p WHERE p.id=$1 AND website_access(p.id,$2)
+ SELECT CASE WHEN w.id='default' THEN 'website' ELSE 'site:'||w.id END AS id,
+ 'website'::text AS channel,coalesce(nullif(w.name,''),p.name) AS name
+ FROM site_plugins w JOIN projects p ON p.id=w.project_id
+ WHERE w.project_id=$1 AND site_plugin_access(w.project_id,w.id,$2)
+ AND (w.deleted_at IS NULL OR EXISTS(SELECT FROM members m WHERE m.project_id=w.project_id AND m.user_id=$2 AND m.role='owner'))
  UNION ALL
  SELECT a.id,a.channel,a.name FROM channel_accounts a
  WHERE a.project_id=$1 AND a.channel IN ('whatsapp','whatsapp_api','line') AND channel_allowed(a.project_id,a.id,$2)
@@ -41,7 +44,7 @@ const customerRows = customerAccounts + `,
   AND m.kind='incoming' ORDER BY m.seq DESC LIMIT 1) AS reply_at
  FROM chat_contacts d
  JOIN chat_conversations c ON c.project_id=d.project_id AND c.contact_id=d.id
- JOIN accounts a ON a.channel='website'
+ JOIN accounts a ON a.id='website'
  LEFT JOIN LATERAL (
   SELECT jsonb_object_agg(v.field_key,v.value) AS fields FROM customer_field_values v
   JOIN customer_fields def ON def.project_id=v.project_id AND def.key=v.field_key AND def.visible
@@ -53,6 +56,27 @@ const customerRows = customerAccounts + `,
    AND m.kind IN ('incoming','outgoing') ORDER BY m.seq DESC LIMIT 1
  ) last_message ON true
  WHERE d.project_id=$1 AND (d.customer_deleted_at IS NOT NULL)=$4
+ UNION ALL
+ SELECT a.id||':'||d.id,d.id,d.name,d.email,'',ARRAY[]::text[],NULL,first_in.created_at,d.customer_deleted_at,
+ a.id,a.channel,a.name,d.id,d.status,d.assignee_id,
+ '','','','','','','','',last_public.created_at,last_public.body,last_in.created_at
+ FROM site_plugin_threads d JOIN accounts a ON a.id='site:'||d.plugin_id
+ JOIN LATERAL (
+  SELECT m.created_at FROM site_plugin_messages m
+  WHERE (m.project_id,m.plugin_id,m.conversation_id)=(d.project_id,d.plugin_id,d.id)
+  AND m.kind='incoming' ORDER BY m.seq LIMIT 1
+ ) first_in ON true
+ JOIN LATERAL (
+  SELECT m.created_at FROM site_plugin_messages m
+  WHERE (m.project_id,m.plugin_id,m.conversation_id)=(d.project_id,d.plugin_id,d.id)
+  AND m.kind='incoming' ORDER BY m.seq DESC LIMIT 1
+ ) last_in ON true
+ JOIN LATERAL (
+  SELECT m.created_at,m.body FROM site_plugin_messages m
+  WHERE (m.project_id,m.plugin_id,m.conversation_id)=(d.project_id,d.plugin_id,d.id)
+  AND m.kind IN ('incoming','outgoing') ORDER BY m.seq DESC LIMIT 1
+ ) last_public ON true
+ WHERE d.project_id=$1 AND d.status IS NOT NULL AND (d.customer_deleted_at IS NOT NULL)=$4
  UNION ALL
  SELECT 'channel:'||d.id,d.id,d.name,'',d.note,d.tags,d.stage_id,d.created_at,d.customer_deleted_at,
  d.account_id,a.channel,a.name,NULL,last_message.state,
@@ -71,8 +95,9 @@ const customerRows = customerAccounts + `,
  WHERE d.project_id=$1 AND (d.customer_deleted_at IS NOT NULL)=$4
  ),
  visible AS (
- SELECT d.*,u.name AS member,st.name AS stage,st.name_en AS stage_en,g.id AS group_id,g.name AS group_name
+ SELECT d.*,w.deleted_at IS NOT NULL AS plugin_deleted,u.name AS member,st.name AS stage,st.name_en AS stage_en,g.id AS group_id,g.name AS group_name
  FROM people d LEFT JOIN users u ON u.id=d.member_id
+ LEFT JOIN site_plugins w ON w.project_id=$1 AND 'site:'||w.id=d.account_id
  LEFT JOIN lifecycle_stages st ON st.project_id=$1 AND st.id=d.stage_id
  LEFT JOIN customer_group_links link ON link.project_id=$1 AND link.account_id=d.account_id AND link.source_group=d.source_group
  LEFT JOIN customer_groups g ON g.project_id=$1 AND g.id=link.group_id
@@ -287,13 +312,19 @@ func (a *App) customerBatch(r *http.Request, s Scope) (any, error) {
 		if decode(r, &in) != nil || len(in.Keys) == 0 || len(in.Keys) > 100 || (in.Action != "delete" && in.Action != "restore") {
 			return nil, problem(400, "Invalid selection")
 		}
-		var site, social []string
+		var site, social, plugins []string
 		for _, key := range in.Keys {
 			kind, id, ok := strings.Cut(key, ":")
-			if !ok || id == "" || !chatText(id, 64) {
+			if !ok || id == "" || !chatText(id, 80) {
 				return nil, problem(400, "Invalid selection")
 			}
 			switch kind {
+			case "site":
+				plugin, thread, valid := strings.Cut(id, ":")
+				if !valid || plugin == "" || thread == "" || strings.Contains(thread, ":") {
+					return nil, problem(400, "Invalid plugin customer")
+				}
+				plugins = append(plugins, id)
 			case "website":
 				site = append(site, id)
 			case "channel":
@@ -312,7 +343,12 @@ func (a *App) customerBatch(r *http.Request, s Scope) (any, error) {
    UPDATE wa_people d SET customer_deleted_at=CASE WHEN $3 THEN NULL ELSE now() END
    WHERE d.project_id=$1 AND d.id=ANY($5::text[]) AND channel_allowed($1,d.account_id,$2)
    AND (customer_deleted_at IS NOT NULL)=$3 RETURNING id
-  ) SELECT (SELECT count(*) FROM sites)+(SELECT count(*) FROM social)`, s.Project, s.User, in.Action == "restore", site, social).Scan(&changed)
+  ), plugins AS (
+   UPDATE site_plugin_threads d SET customer_deleted_at=CASE WHEN $3 THEN NULL ELSE now() END
+   WHERE d.project_id=$1 AND d.status IS NOT NULL AND d.plugin_id||':'||d.id=ANY($6::text[])
+   AND site_plugin_access($1,d.plugin_id,$2) AND (customer_deleted_at IS NOT NULL)=$3 RETURNING id
+  ) SELECT (SELECT count(*) FROM sites)+(SELECT count(*) FROM social)+(SELECT count(*) FROM plugins)`,
+			s.Project, s.User, in.Action == "restore", site, social, plugins).Scan(&changed)
 		if err != nil {
 			return nil, err
 		}

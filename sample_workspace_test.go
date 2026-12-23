@@ -310,7 +310,7 @@ func TestSampleWorkspaceIntegrity(t *testing.T) {
 		{"members", "林夏"}, {"roles", "售后专员"}, {"roster", "日班"}, {"bindings", "许言"},
 		{"binding-targets", f.agent}, {"permissions", `"website_access":true`}, {"views", "售后待回复"},
 		{"login-log", "Chrome"}, {"online-log", "陈晨"}, {"audit", "digest.created"}, {"busy", `"busy":false`},
-		{"site-plugins", "海外站"}, {"proxies", "测试代理"}, {"proxies", `"telegram":1`}, {"conversations", "方禾"}, {"sessions?status=active", "周雨"}, {"sessions?status=history", "吴桐"},
+		{"customers", `"total":11`}, {"customers?channel=website", `"total":9`}, {"site-plugins", "海外站"}, {"proxies", "测试代理"}, {"proxies", `"telegram":1`}, {"conversations", "方禾"}, {"sessions?status=active", "周雨"}, {"sessions?status=history", "吴桐"},
 		{"sessions?status=closed", "顾晓"}, {"sessions?status=unassigned", "宋晴"}, {"sessions", `"transfers":1`},
 		{"customer-fields", "所在城市"}, {"orders", "轻旅双肩包"}, {"tickets", "背包划痕换货"},
 		{"quality", "解释清晰"}, {"schedule", "确认换色结果"}, {"tags", "服务类型"}, {"lifecycle", "已下单"},

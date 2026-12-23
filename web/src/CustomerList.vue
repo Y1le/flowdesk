@@ -29,6 +29,7 @@ function display(row,key) {
  if (!value) return ''
  if (key.endsWith('_at')) return dateFmt.value.format(new Date(value))
  if (key === 'channel') return channelName(value)
+ if (key === 'account' && row.plugin_deleted) return value + t('（已删除）',' (deleted)')
  if (key === 'stage') return t(value,row.stage_en || value)
  if (key === 'status') return status(value)
  if (key === 'tags') return value.join(', ')
@@ -110,7 +111,14 @@ function move(index) {
  load(index)
 }
 function selectAll(on) { selected.value = on ? data.value.items.map(row=>row.key) : [] }
-function openChat(row) { state.selected = row.conversation_id; go('/chat') }
+function openChat(row) {
+ const plugin = row.account_id.startsWith('site:')
+ state.selected = plugin ? '' : row.conversation_id
+ state.pluginFocus = plugin
+  ? { project: state.project.id, id: row.account_id.slice(5), thread: row.conversation_id, history: row.plugin_deleted }
+  : null
+ go('/chat')
+}
 async function messages() {
  const key = detail.value.key
  historyLoading.value = true

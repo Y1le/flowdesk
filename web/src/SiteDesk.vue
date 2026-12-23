@@ -8,7 +8,7 @@ import {statusName} from './chatCommon'
 const requested=state.pluginFocus?.project===state.project.id?state.pluginFocus:null
 const key=ref(requested?.id||(state.project.website_access!==false?'default':''))
 const plugins=ref([]),members=ref([]),rows=ref([]),loading=ref(false),error=ref('')
-const query=ref(''),status=ref(''),activeId=ref(''),drafts=new Map()
+const query=ref(''),status=ref(''),activeId=ref(requested?.thread||''),drafts=new Map()
 const plugin=computed(()=>plugins.value.find(p=>p.id===key.value))
 const targets=computed(()=>members.value.filter(m=>m.role==='owner'||plugin.value?.bindings.some(x=>x.user_id===m.id)))
 const active=computed(()=>rows.value.find(x=>x.id===activeId.value))
