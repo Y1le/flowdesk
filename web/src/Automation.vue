@@ -5,6 +5,13 @@ import { clientID } from './chatCommon'
 import ChatDialog from './ChatDialog.vue'
 
 const rows = ref([])
+const plugins = ref([])
+const pluginID = ref('default')
+const plugin = computed(() => plugins.value.find(item => item.id === pluginID.value))
+const rulesPath = computed(() => pluginID.value === 'default' ? '/automation' : '/site-plugins/' + pluginID.value + '/automation')
+function pluginName(item) {
+  return item.is_default ? item.name + t('（默认）', ' (default)') : item.name
+}
 const project = state.project.id
 const allowed = computed(() => state.project?.role === 'owner')
 const query = ref('')
@@ -36,12 +43,17 @@ async function refresh() {
   if (!allowed.value || !live()) return
   const n = ++serial
   try {
-    const result = await projectApi('/automation')
-    if (!live() || serial !== n) return
+    const [data, result] = await Promise.all([projectApi('/site-plugins'), projectApi(rulesPath.value)])
+    if (!live() || !allowed.value || serial !== n) return
+    plugins.value = data.plugins
+    if (!plugin.value) throw new Error()
     rows.value = result
     loadError.value = false
   } catch {
-    if (live() && serial === n) loadError.value = true
+    if (live() && serial === n) {
+      rows.value = []
+      loadError.value = true
+    }
   } finally {
     if (live() && serial === n) loaded.value = true
   }
@@ -49,7 +61,7 @@ async function refresh() {
 
 function show(mode, rule) {
   formError.value = ''
-  target.value = rule
+  target.value = rule && { ...rule, path: rulesPath.value, plugin: pluginName(plugin.value) }
   draft.value = { name: '', keyword: '', action: 'tag', value: '' }
   pending = null
   dialog.value = mode
@@ -71,7 +83,7 @@ async function submit() {
     } else if (mode === 'delete') {
       await projectApi('/automation/' + row.id, 'DELETE')
     } else {
-      await projectApi('/automation/' + row.id, 'PATCH', { enabled: !row.enabled })
+      await projectApi(row.path + '/' + row.id, 'PATCH', { enabled: !row.enabled })
     }
     if (!live()) return
     dialog.value = ''
@@ -83,13 +95,18 @@ async function submit() {
     if (!live()) return
     formError.value = e.status === 400
       ? t('请填写有效的名称、关键词和内容', 'Check the name, keyword and content.')
-      : e.status === 404 ? t('规则已被删除，请刷新', 'Rule no longer exists. Refresh the list.')
+      : e.status === 404 ? t('插件或规则已被删除，请刷新', 'Plugin or rule no longer exists. Refresh the list.')
         : t('保存未完成，请重试', 'Could not save the change. Try again.')
   } finally { saving.value = false }
 }
 
 watch(() => state.version, refresh)
-watch(allowed, ok => { if (!ok) { rows.value = []; dialog.value = '' } else refresh() })
+watch(pluginID, () => {
+  rows.value = []
+  loaded.value = loadError.value = false
+  refresh()
+})
+watch(allowed, ok => { if (!ok) { ++serial; rows.value = []; plugins.value = []; dialog.value = '' } else refresh() })
 onMounted(refresh)
 onBeforeUnmount(() => { disposed = true })
 </script>
@@ -105,6 +122,11 @@ onBeforeUnmount(() => { disposed = true })
     <p v-if="!allowed" class="empty">{{ t('仅项目管理员可管理自动化规则。','Only project owners can manage automation rules.') }}</p>
     <template v-else>
       <div class="filters">
+        <label class="plugin">{{ t('网站插件','Website plugin') }}
+          <select v-model="pluginID" class="field" :disabled="!!dialog || !plugins.length">
+            <option v-for="item in plugins" :key="item.id" :value="item.id">{{ pluginName(item) }}{{ item.enabled ? '' : t(' · 已停用',' · inactive') }}</option>
+          </select>
+        </label>
         <input class="field" v-model="query" type="search" :aria-label="t('搜索规则','Search rules')" :placeholder="t('规则名称、关键词或内容','Rule, keyword or content')">
         <select v-model="filter" class="field" :aria-label="t('筛选状态','Filter by status')">
           <option value="">{{ t('全部状态','All statuses') }}</option>
@@ -114,7 +136,9 @@ onBeforeUnmount(() => { disposed = true })
         <button type="button" class="btn" @click="refresh"><i class="ri-refresh-line"></i> {{ t('刷新','Refresh') }}</button>
         <small>{{ matches.length }} {{ t('条规则','rules') }}</small>
       </div>
-      <p class="hint">{{ t('新访客消息包含关键词时触发，不区分大小写。按创建顺序执行所有匹配的标签和备注，每条消息只发送首个匹配的自动回复。','Each new website message triggers a case-insensitive keyword check. All matching tags and notes run in creation order. Only the first matching reply is sent.') }}</p>
+      <p class="hint">{{ t('项目内共享规则。开关和近 7 天统计仅对应所选插件，新插件默认关闭所有规则。','Rules are shared across the project. Switches and 7-day counts apply to the selected plugin. New plugins start with all rules off.') }}</p>
+      <p v-if="plugin && !plugin.enabled" class="hint">{{ t('当前插件已停用。重新启用插件后，已选规则才会生效。','This plugin is inactive. Selected rules take effect when it is reactivated.') }}</p>
+      <p class="hint">{{ t('关键词匹配不区分大小写。按创建顺序执行所有匹配的标签和备注，每条来信只发送首个匹配的自动回复。','Keywords are case-insensitive. All matching tags and notes run in creation order. Only the first matching reply is sent.') }}</p>
       <div class="grid-wrap">
         <p v-if="loadError" class="empty" role="alert">{{ t('加载失败，请刷新重试。','Could not load rules. Refresh to try again.') }}</p>
         <p v-else-if="!loaded" class="empty">{{ t('正在加载…','Loading…') }}</p>
@@ -165,15 +189,18 @@ onBeforeUnmount(() => { disposed = true })
             <input v-if="draft.action==='tag'" class="field" required maxlength="64" v-model.trim="draft.value">
             <textarea v-else class="field" required maxlength="5000" rows="4" v-model.trim="draft.value"></textarea>
           </label>
-          <small>{{ t('新规则默认停用。确认内容后，请在列表中启用。','Rules are saved as disabled. Review the content before enabling.') }}</small>
+          <small>{{ t('新规则在所有插件上默认停用。保存后，请逐个选择要启用它的插件。','New rules start disabled on all plugins. After saving, enable the rule on each intended plugin.') }}</small>
         </template>
         <template v-else>
           <strong>{{ target.name }}</strong>
           <p class="summary">{{ target.keyword }} → {{ actions[target.action] }}<br>{{ target.value }}</p>
-          <p v-if="dialog==='delete'">{{ t('删除后，历史消息和已有标签将保留。此规则无法恢复。','Past messages and tags are kept. This rule cannot be restored.') }}</p>
-          <p v-else-if="target.enabled">{{ t('停用后，新消息将不再触发此规则。','New messages will no longer trigger this rule.') }}</p>
-          <p v-else-if="target.action==='reply'">{{ t('启用后，匹配的消息将自动向网站访客发送上述回复。','This will send the reply above to website visitors when their message matches.') }}</p>
-          <p v-else>{{ t('启用后，符合条件的新消息将自动执行此动作。','New matching messages will run this action automatically.') }}</p>
+          <p v-if="dialog==='delete'" class="error">{{ t('此操作会从所有网站插件中永久删除这条规则。历史消息和已有标签将保留。','This permanently deletes the rule from every website plugin. Past messages and tags are kept.') }}</p>
+          <template v-else>
+            <p>{{ t('仅更改此插件的规则开关','Only this plugin will change') }} · <strong>{{ target.plugin }}</strong></p>
+            <p v-if="target.enabled">{{ t('停用后，新消息将不再触发此规则。','New messages will no longer trigger this rule.') }}</p>
+            <p v-else-if="target.action==='reply'">{{ t('启用后，匹配的消息将自动向网站访客发送上述回复。','This will send the reply above to website visitors when their message matches.') }}</p>
+            <p v-else>{{ t('启用后，符合条件的新消息将自动执行此动作。','New matching messages will run this action automatically.') }}</p>
+          </template>
         </template>
         <p class="error" v-if="formError" role="alert">{{ formError }}</p>
         <div class="controls">
@@ -194,6 +221,8 @@ onBeforeUnmount(() => { disposed = true })
 .filters{margin-top:20px;background:white;border:1px solid #e5ebf3;padding:14px;border-radius:10px;flex-wrap:wrap}
 .filters input{width:min(320px,100%)}
 .filters select{width:auto}
+.plugin{display:flex;align-items:center;gap:8px;max-width:100%;white-space:nowrap}
+.plugin .field{min-width:0;max-width:240px}
 .filters small{margin-left:auto}
 .hint,.foot,small{font-size:13px;line-height:1.6;color:#64748b}
 .hint,.foot{margin:14px 0}

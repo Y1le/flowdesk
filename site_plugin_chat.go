@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
@@ -179,7 +180,7 @@ func (a *App) sitePluginChat(r *http.Request, s Scope) (any, error) {
 }
 
 func (c *siteThread) list() (any, error) {
-	rows, err := c.tx.Query(`SELECT c.id,c.name,c.email,c.status,coalesce(c.assignee_id,''),c.version,c.waiting_since IS NOT NULL,c.updated_at,
+	rows, err := c.tx.Query(`SELECT c.id,c.name,c.email,to_json(c.tags),c.status,coalesce(c.assignee_id,''),c.version,c.waiting_since IS NOT NULL,c.updated_at,
   (SELECT count(*) FROM site_plugin_messages m WHERE m.project_id=$1 AND m.plugin_id=$2 AND m.conversation_id=c.id AND m.kind='incoming'
     AND m.seq>coalesce(r.seen_seq,0)),
   coalesce((SELECT m.body FROM site_plugin_messages m WHERE m.project_id=$1 AND m.plugin_id=$2 AND m.conversation_id=c.id
@@ -192,8 +193,12 @@ func (c *siteThread) list() (any, error) {
 	defer rows.Close()
 	out := []chatSummary{}
 	for rows.Next() {
-		v := chatSummary{Tags: []string{}}
-		if err = rows.Scan(&v.ID, &v.Name, &v.Email, &v.Status, &v.Assignee, &v.Version, &v.Waiting, &v.UpdatedAt, &v.Unread, &v.LastMessage); err != nil {
+		var v chatSummary
+		var tags []byte
+		if err = rows.Scan(&v.ID, &v.Name, &v.Email, &tags, &v.Status, &v.Assignee, &v.Version, &v.Waiting, &v.UpdatedAt, &v.Unread, &v.LastMessage); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(tags, &v.Tags); err != nil {
 			return nil, err
 		}
 		v.ContactID = v.ID
@@ -323,6 +328,11 @@ func (a *App) postSiteMessage(r *http.Request, c *siteThread) (any, error) {
 	}
 	if err = c.save(p.Kind); err != nil {
 		return nil, err
+	}
+	if visitor {
+		if err = c.runPluginRules(m); err != nil {
+			return nil, err
+		}
 	}
 	return m, a.commitSiteChat(c, p.Kind)
 }

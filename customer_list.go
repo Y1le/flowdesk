@@ -57,7 +57,7 @@ const customerRows = customerAccounts + `,
  ) last_message ON true
  WHERE d.project_id=$1 AND (d.customer_deleted_at IS NOT NULL)=$4
  UNION ALL
- SELECT a.id||':'||d.id,d.id,d.name,d.email,'',ARRAY[]::text[],NULL,first_in.created_at,d.customer_deleted_at,
+ SELECT a.id||':'||d.id,d.id,d.name,d.email,'',d.tags,NULL,first_in.created_at,d.customer_deleted_at,
  a.id,a.channel,a.name,d.id,d.status,d.assignee_id,
  '','','','','','','','',last_public.created_at,last_public.body,last_in.created_at
  FROM site_plugin_threads d JOIN accounts a ON a.id='site:'||d.plugin_id

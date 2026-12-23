@@ -194,6 +194,9 @@ func writeTag(tx *sql.Tx, project string, v tagValue, remove bool) (string, erro
 		if _, err = tx.Exec("UPDATE chat_contacts SET tags=array_remove(tags,$2) WHERE project_id=$1 AND $2=ANY(tags)", project, old); err != nil {
 			return "", err
 		}
+		if _, err = tx.Exec("UPDATE site_plugin_threads SET tags=array_remove(tags,$2) WHERE project_id=$1 AND $2=ANY(tags)", project, old); err != nil {
+			return "", err
+		}
 		_, err = tx.Exec("DELETE FROM customer_tags WHERE project_id=$1 AND id=$2", project, v.ID)
 		return v.ID, err
 	}
@@ -243,6 +246,7 @@ func writeTag(tx *sql.Tx, project string, v tagValue, remove bool) (string, erro
 			`UPDATE automation_rules SET value=$3 WHERE project_id=$1 AND action='tag' AND value=$2 AND deleted_at IS NULL`,
 			`UPDATE campaign_drafts SET tag=$3,version=version+1,updated_at=clock_timestamp() WHERE project_id=$1 AND tag=$2`,
 			`UPDATE chat_contacts SET tags=array_replace(tags,$2,$3) WHERE project_id=$1 AND $2=ANY(tags)`,
+			`UPDATE site_plugin_threads SET tags=array_replace(tags,$2,$3) WHERE project_id=$1 AND $2=ANY(tags)`,
 		} {
 			if _, err = tx.Exec(q, project, old, v.Name); err != nil {
 				return "", err

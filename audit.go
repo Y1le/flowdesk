@@ -58,6 +58,8 @@ var auditEvents = map[string]auditEvent{
 	"draft.restored":                {"marketing", "恢复群发草稿", "Campaign restored"},
 	"draft.paused":                  {"marketing", "暂停群发排期", "Campaign paused"},
 	"draft.scheduled":               {"marketing", "启用群发排期", "Campaign scheduled"},
+	"automation.plugin_enable":      {"ai", "启用插件自动化规则", "Plugin rule enabled"},
+	"automation.plugin_disable":     {"ai", "停用插件自动化规则", "Plugin rule disabled"},
 	"proxy.create":                  {"team", "添加代理", "Proxy created"},
 	"proxy.update":                  {"team", "修改代理", "Proxy updated"},
 	"proxy.delete":                  {"team", "删除代理", "Proxy deleted"},
