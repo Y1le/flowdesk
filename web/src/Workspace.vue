@@ -1,7 +1,7 @@
 <script setup>
 import {ref,computed,watch,onBeforeUnmount,defineAsyncComponent,h} from 'vue'
 import {state,projectApi,go,toast,loadMe,t,formatTime,failure} from './client'
-import {statusName,saveCsv} from './chatCommon'
+const CustomerList=pageComponent(()=>import('./CustomerList.vue'))
 function pageComponent(loader){
  return defineAsyncComponent({
   loader,
@@ -64,31 +64,24 @@ const HostedAccounts=pageComponent(()=>import('./HostedAccounts.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
-const search=ref(''),days=ref(7),report=ref(null),list=ref([]),members=ref([]),code=ref(''),busy=ref(false),loading=ref(false)
+const search=ref(''),days=ref(7),report=ref(null),members=ref([]),code=ref(''),busy=ref(false),loading=ref(false)
 const zones=['UTC',...Intl.supportedValuesOf('timeZone')]
 const edited=ref({})
 function reset(){const {name,timezone,widget_enabled}=state.project;edited.value={name,timezone,widget_enabled}}
 let count=0
 async function refresh(clear=false){
  const id=++count
- if(clear){report.value=null;list.value=[];members.value=[];code.value='';search.value='';reset()}
+ if(clear){report.value=null;members.value=[];code.value='';search.value='';reset()}
  loading.value=true
  try{
-  const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:page.value==='/customer/list'?'/conversations':page.value==='/settings/team/members'?'/members':null
+  const request=page.value==='/reports/overview'||page.value==='/home'?'/reports?days='+days.value:page.value==='/settings/team/members'?'/members':null
   if(!request)return
-  if(request==='/conversations'){
-   const [items,rights]=await Promise.all([projectApi(request),projectApi('/permissions')])
-   if(id===count){list.value=items;canExportContacts.value=rights.export_contacts===true}
-   return
-  }
   const data=await projectApi(request)
   if(id!==count)return
   if(request.startsWith('/reports'))report.value=data
   else if(request==='/members')members.value=data
- }catch(e){if(id===count){canExportContacts.value=false;if(e.status===403)list.value=[];failure(e)}}finally{if(id===count)loading.value=false}
+ }catch(e){if(id===count){failure(e)}}finally{if(id===count)loading.value=false}
 }
-const stageMembers=ref(null),canExportContacts=ref(false),exporting=ref(false)
-const filtered=computed(()=>list.value.filter(x=>(!stageMembers.value||stageMembers.value.has(x.contact_id))&&[x.name,x.email,x.note,...x.tags,x.last_message].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
 const visibleMembers=computed(()=>members.value.filter(x=>(x.name+x.email).toLowerCase().includes(search.value.toLowerCase())))
 const metrics=computed(()=>{
  let r=report.value
@@ -97,7 +90,6 @@ const metrics=computed(()=>{
  return [[t('接待客户数','Customers'),r.contacts],[t('接待段数','Sessions'),r.sessions],[t('客户消息','Incoming'),r.incoming],[t('客服与自动回复','Outgoing'),r.outgoing],[t('已结束','Closed'),r.closed],[t('平均人工首响','Avg. human reply'),duration(r.first)],[t('处理时长（中位）','Median duration'),duration(r.median)],[t('会话关闭率','Closure rate'),r.sessions?(r.closed/r.sessions*100).toFixed(1)+'%':'—']]
 })
 const max=computed(()=>Math.max(1,...(report.value?.trend||[]).flatMap(x=>[x.incoming,x.outgoing])))
-function selectChat(id){state.selected=id;go('/chat')}
 async function save(){
  busy.value=true
  try{await projectApi('','PATCH',edited.value);await loadMe();reset();toast(t('设置已保存','Settings saved'))}catch(e){failure(e)}finally{busy.value=false}
@@ -107,23 +99,12 @@ async function remove(m){
  if(!window.confirm(t('确认移除此客服？进行中的会话会退回未分配。','Remove agent? Open chats will return to the queue.')))return
  try{await projectApi('/members/'+m.id,'DELETE');await refresh()}catch(e){failure(e)}
 }
-async function exportRows(){
- if(!canExportContacts.value||exporting.value||!filtered.value.length)return
- const ids=[...new Set(filtered.value.map(contact=>contact.contact_id))]
- if(ids.length>5000){toast(t('每次最多导出 5000 人，请缩小筛选范围。','Filter to at most 5,000 customers before exporting.'));return}
- exporting.value=true
- try{
-  const rows=await projectApi('/contacts/export','POST',{ids})
-  saveCsv('contacts.csv',[[t('姓名','Name'),t('邮箱','Email'),t('标签','Tags'),t('备注','Notes')],...rows.map(x=>[x.name,x.email,(x.tags||[]).join(', '),x.note])])
- }catch(e){if(e.status===403)canExportContacts.value=false;failure(e)}
- finally{exporting.value=false}
-}
-watch(page,()=>{stageMembers.value=null;refresh(true)},{immediate:true})
+watch(page,()=>{refresh(true)},{immediate:true})
 watch(()=>[days.value,state.version,state.project.timezone],()=>refresh())
 onBeforeUnmount(()=>count++)
 </script>
 <template>
- <div class="inside" :class="{overview:page==='/home'||page==='/reports/overview'}">
+ <div class="inside" :class="{customers:page==='/customer/list',overview:page==='/home'||page==='/reports/overview'}">
   <template v-if="page==='/home'||page==='/reports/overview'">
    <div v-if="page==='/home'" class="intro">
     <div><h2>{{t('你好，欢迎使用','Welcome to')}} Flow<span>Desk</span></h2>
@@ -191,19 +172,7 @@ onBeforeUnmount(()=>count++)
   <Hosting v-else-if="page==='/nurture/overview'"/>
   <HostingReport v-else-if="page==='/nurture/report'"/>
   <HostedAccounts v-else-if="page==='/nurture/accounts'"/>
-  <template v-else-if="page.startsWith('/customer/')">
-   <div class="hrow">
-    <Lifecycle compact @filter="stageMembers=$event" />
-    <input class="field grow" :placeholder="t('搜索客户姓名、邮箱、备注、标签或消息','Search customers, email, tags, notes or messages')" v-model="search">
-    <button class="btn" @click="search=''">{{t('重置','Reset')}}</button>
-    <button class="btn" v-if="canExportContacts" @click="exportRows" :disabled="!filtered.length||exporting||loading">{{t('导出','Export')}}</button>
-    <button class="btn primary" @click="refresh()">{{t('查询','Search')}}</button>
-   </div>
-   <p class="muted gap">{{t('共 ','Total ')}}{{filtered.length}}</p>
-   <div class="gridwrap"><table><thead><tr><th>{{t('客户ID','Customer ID')}}</th><th>{{t('姓名','Name')}}</th><th>{{t('邮箱','Email')}}</th><th>{{t('访客标签','Tags')}}</th><th>{{t('状态','Status')}}</th><th>{{t('最后沟通','Last activity')}}</th><th>{{t('操作','Action')}}</th></tr></thead>
-    <tbody><tr v-for="c in filtered" :key="c.id"><td :title="c.contact_id">{{c.contact_id.slice(0,9)}}</td><td>{{c.name}}</td><td>{{c.email||'—'}}</td><td>{{c.tags.join(' · ')||'—'}}</td><td>{{statusName(c.status)}}</td><td>{{formatTime(c.updated_at)}}</td><td><button class="blue" @click="selectChat(c.id)">{{t('查看会话','Chat')}}</button></td></tr></tbody>
-   </table><div v-if="!filtered.length" class="blank">{{t('暂无数据','No customers')}}</div></div>
-  </template>
+  <CustomerList v-else-if="page==='/customer/list'"/>
   <template v-else-if="page==='/settings/team/members'">
    <div class="card stacked"><div class="hrow"><input class="field grow" v-model="search" :placeholder="t('搜索昵称或账号','Search team')"><button v-if="owner" class="btn primary" @click="invite">+ {{t('邀请成员','Invite agent')}}</button><button class="btn" @click="emit('panel','join')">{{t('加入项目','Join project')}}</button></div>
    <div v-if="code"><p class="muted">{{t('将此单次邀请码交给已注册的成员。有效期 24 小时。','Share this single-use code with a registered agent. Valid for 24 hours.')}}</p><input readonly class="field wide" @click="$event.target.select()" :value="code"></div>
@@ -229,7 +198,7 @@ onBeforeUnmount(()=>count++)
  </div>
 </template>
 <style scoped>
-.inside{height:100%;min-width:0;min-height:0;overflow:auto;border-radius:14px;padding:16px;background:white}
+.inside.customers{padding:0}.inside{height:100%;min-width:0;min-height:0;overflow:auto;border-radius:14px;padding:16px;background:white}
 .inside.overview{background:#f3f6fb}
 .intro{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:32px 38px;border-radius:15px;background:linear-gradient(125deg,#d3e4ff,#e0f5ff 57%,#c6e1fc);margin-bottom:22px}
 .intro img{width:116px;filter:drop-shadow(0 8px 12px #2872da42);margin-right:8%;transform:rotate(9deg)}

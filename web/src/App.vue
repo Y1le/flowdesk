@@ -97,7 +97,7 @@ onMounted(()=>{
 })
 onUnmounted(()=>{disconnect();clearInterval(poll);window.removeEventListener('keydown',action)})
 const pendingQueue=computed(()=>owner.value?recent.value.filter(c=>c.status==='unassigned'&&!c.assignee_id):[])
-const needsWebsite=computed(()=>path.value!=='/customer/whatsapp'&&state.project?.website_access===false&&(path.value==='/home'||path.value==='/chat'||path.value==='/settings/team/lifecycle'||/^\/(customer|reports|channels)\//.test(path.value)))
+const needsWebsite=computed(()=>!['/customer/list','/customer/whatsapp'].includes(path.value)&&state.project?.website_access===false&&(path.value==='/home'||path.value==='/chat'||path.value==='/settings/team/lifecycle'||/^\/(customer|reports|channels)\//.test(path.value)))
 const unread=computed(()=>recent.value.filter(c=>c.unread&&!c.muted&&!c.archived))
 function see(c){state.selected=c.id;navigate('/chat')}
 async function copyID(){try{await navigator.clipboard.writeText(key.value);toast(t('已复制项目编号','Project ID copied'))}catch{toast(key.value)}}

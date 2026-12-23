@@ -104,6 +104,11 @@ try {
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
   }
   state.project.website_access=false
+  state.route='/customer/list'
+  const channelCustomers=await renderToString(createSSRApp(App))
+  assert(channelCustomers.includes('Select or enter a tag'))
+  assert(!channelCustomers.includes('Ask your project owner for website channel access.'))
+  assert(!channelCustomers.includes('Recycle bin'))
   for(const route of ['/bot/config','/customer/whatsapp']){
     state.route=route
     const html=await renderToString(createSSRApp(App))
@@ -112,7 +117,7 @@ try {
     assert(!html.includes('Website bot'),route)
     assert(html.includes('WhatsApp'),route)
   }
-  for(const route of ['/chat','/customer/list','/customer/orders','/customer/sessions','/channels/plugin','/reports/overview']){
+  for(const route of ['/chat','/customer/orders','/customer/sessions','/channels/plugin','/reports/overview']){
     state.route=route
     const page=await renderToString(createSSRApp(App))
     assert(page.includes('Ask your project owner for website channel access.'),route)
