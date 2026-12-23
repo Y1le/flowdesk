@@ -54,6 +54,7 @@ const FriendImport=pageComponent(()=>import('./FriendImport.vue'))
 const Diversion=pageComponent(()=>import('./Diversion.vue'))
 const Referrals=pageComponent(()=>import('./Referrals.vue'))
 const DataMigration=pageComponent(()=>import('./DataMigration.vue'))
+const OpenPlatform=pageComponent(()=>import('./OpenPlatform.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -181,6 +182,7 @@ onBeforeUnmount(()=>count++)
   <Diversion v-else-if="page==='/marketing/diversion'"/>
   <Referrals v-else-if="page==='/share'"/>
   <DataMigration v-else-if="page==='/data-migration'"/>
+  <OpenPlatform v-else-if="page==='/settings/openapi'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

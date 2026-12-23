@@ -19,6 +19,9 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"open.saved":                 {"team", "更新开放应用", "API app saved"},
+	"open.rotate":                {"team", "轮换应用密钥", "API keys rotated"},
+	"open.disable":               {"team", "停用开放应用", "API app disabled"},
 	"archive.chunk":              {"customers", "写入归档分片", "History batch imported"},
 	"archive.reverted":           {"customers", "回滚历史归档", "History import reverted"},
 	"referral.changed":           {"marketing", "更改邀请链接", "Referral link changed"},
