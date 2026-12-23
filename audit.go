@@ -19,6 +19,8 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"ai.tools.consent":           {"ai", "配置工具授权", "Tool permissions changed"},
+	"ai.tools.run":               {"ai", "调用工具", "AI tool invoked"},
 	"bot.settings":               {"ai", "配置机器人", "Bot configured"},
 	"bot.pause":                  {"ai", "暂停接待", "Bot paused"},
 	"bot.resume":                 {"ai", "恢复接待", "Bot resumed"},

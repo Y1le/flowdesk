@@ -1,5 +1,6 @@
 <script setup>
 import ContactStage from './ContactStage.vue'
+import ToolsAssistant from './ToolsAssistant.vue'
 import BotAssistant from './BotAssistant.vue'
 import ContactFields from './ContactFields.vue'
 import { computed, ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
@@ -258,6 +259,7 @@ onBeforeUnmount(() => {
         <div class="modes">
           <button :class="{active:draft.kind==='outgoing'}" @click="chooseKind('outgoing')"><i class="ri-reply-line"></i> {{ t('回复','Reply') }}</button>
           <button :class="{active:draft.kind==='note'}" @click="chooseKind('note')"><i class="ri-lock-line"></i> {{ t('内部备注','Internal note') }}</button>
+          <ToolsAssistant v-if="draft.kind==='outgoing' && !preview" :item="item" :history="history" :draft="draft.outgoing" :locked="locked || draft.sending" @insert="draft.outgoing=$event;nextTick(() => editor?.focus())"/>
           <button class="shortcut" :disabled="draft.sending || locked" @click="showReplies"><i class="ri-bookmark-3-line"></i> {{ t('话术','Saved replies') }}</button>
         </div>
         <BotAssistant v-if="open && draft.kind==='outgoing' && !assignedElsewhere" :item="item" :disabled="draft.sending"

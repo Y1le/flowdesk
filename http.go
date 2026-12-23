@@ -135,6 +135,7 @@ func (a *App) handler(static http.Handler) http.Handler {
 	a.automationRoutes(m)
 	a.campaignRoutes(m)
 	a.operations(m)
+	a.aiToolsRoutes(m)
 	a.botRoutes(m)
 	a.appStoreRoutes(m)
 	a.businessAPIRoutes(m)
