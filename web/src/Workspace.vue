@@ -1,8 +1,6 @@
 <script setup>
 import {ref,computed,watch,onBeforeUnmount,defineAsyncComponent,h} from 'vue'
 import {state,projectApi,go,toast,loadMe,t,formatTime,failure} from './client'
-import {subpaths} from './menu'
-import {titles,availableSections} from './nav'
 import {statusName,saveCsv} from './chatCommon'
 function pageComponent(loader){
  return defineAsyncComponent({
@@ -66,7 +64,6 @@ const HostedAccounts=pageComponent(()=>import('./HostedAccounts.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
-const nav=computed(()=>availableSections().flatMap(g=>g.items).find(i=>i.paths.includes(page.value)))
 const search=ref(''),days=ref(7),report=ref(null),list=ref([]),members=ref([]),code=ref(''),busy=ref(false),loading=ref(false)
 const zones=['UTC',...Intl.supportedValuesOf('timeZone')]
 const edited=ref({})
@@ -126,12 +123,7 @@ watch(()=>[days.value,state.version,state.project.timezone],()=>refresh())
 onBeforeUnmount(()=>count++)
 </script>
 <template>
-<div class="workarea">
- <aside v-if="nav?.paths.length>1 && subpaths(nav,state.menu).length" class="subnav">
-  <strong>{{t(nav.zh,nav.en)}}</strong>
-  <button v-for="url in subpaths(nav,state.menu)" :key="url" @click="go(url)" :class="{chosen:url===page}"><i :class="'ri-'+nav.icon+'-line'"></i>{{titles()[url]}}</button>
- </aside>
- <div class="inside" :class="{white:page.startsWith('/customer/')}">
+ <div class="inside" :class="{overview:page==='/home'||page==='/reports/overview'}">
   <template v-if="page==='/home'||page==='/reports/overview'">
    <div v-if="page==='/home'" class="intro">
     <div><h2>{{t('你好，欢迎使用','Welcome to')}} Flow<span>Desk</span></h2>
@@ -235,16 +227,10 @@ onBeforeUnmount(()=>count++)
   </section>
   <div v-else class="card stacked editor"><p>{{t('当前页面暂不可用','Page unavailable')}}</p><button class="btn" @click="go('/chat')">{{t('返回聊天','Back to chat')}}</button></div>
  </div>
-</div>
 </template>
 <style scoped>
-.workarea{display:flex;gap:6px;height:100%;min-height:0}
-.inside,.subnav{border-radius:14px;overflow:auto;min-width:0}
-.inside{padding:20px;background:#f1f3f7;flex:1}.white{background:white}
-.subnav{flex:none;width:216px;background:#fafcff;padding:18px 10px}
-.subnav strong{display:block;font-size:13px;padding:4px 10px;color:#77869c;margin-bottom:14px}
-.subnav button{display:flex;align-items:center;gap:10px;color:#475569;width:100%;padding:11px 12px;border-radius:9px}
-.subnav button:hover,.subnav button.chosen{background:#eff6ff;color:#2563eb}
+.inside{height:100%;min-width:0;min-height:0;overflow:auto;border-radius:14px;padding:16px;background:white}
+.inside.overview{background:#f3f6fb}
 .intro{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:32px 38px;border-radius:15px;background:linear-gradient(125deg,#d3e4ff,#e0f5ff 57%,#c6e1fc);margin-bottom:22px}
 .intro img{width:116px;filter:drop-shadow(0 8px 12px #2872da42);margin-right:8%;transform:rotate(9deg)}
 .intro h2{font-size:clamp(20px,2vw,29px)}.intro h2 span{color:#2563eb}.intro p{color:#4c6885;margin:14px 0 21px}
@@ -257,5 +243,5 @@ onBeforeUnmount(()=>count++)
 .gap{margin:14px 0}
 .editor{max-width:800px;margin:auto;padding:26px}.gridwrap{overflow:auto;border-radius:10px;background:white;border:1px solid #ecf0f4}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{white-space:nowrap;text-align:left;padding:13px 18px;border-bottom:1px solid #edf1f5;color:#53657b;max-width:300px;overflow:hidden;text-overflow:ellipsis}th{background:#f8fafc;font-weight:600}td{color:#263852}
-@media(max-width:850px){.workarea{flex-direction:column}.subnav{display:flex;padding:6px;width:100%}.subnav strong{display:none}.subnav button{width:auto;white-space:nowrap}.inside{padding:10px}.stats{grid-template-columns:1fr 1fr;gap:8px}.intro img{display:none}.intro{padding:21px}.stats .card{padding:12px}.stats b{font-size:20px}}
+@media(max-width:850px){.inside{padding:10px}.stats{grid-template-columns:1fr 1fr;gap:8px}.intro img{display:none}.intro{padding:21px}.stats .card{padding:12px}.stats b{font-size:20px}}
 </style>

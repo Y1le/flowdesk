@@ -1,5 +1,5 @@
 <script setup>
-import {computed,ref,watch,onMounted,onUnmounted,nextTick} from 'vue'
+import {computed,ref,watch,onMounted,onUnmounted} from 'vue'
 import {api,projectApi,state,loadMe,t,toast,lang,go,failure,formatTime} from './client'
 import BusyToggle from './BusyToggle.vue'
 import Chat from './Chat.vue'
@@ -14,27 +14,49 @@ import Automation from './Automation.vue'
 import BroadcastTemplates from './BroadcastTemplates.vue'
 import Campaigns from './Campaigns.vue'
 import MenuEditor from './MenuEditor.vue'
+import SectionMenu from './SectionMenu.vue'
+import ProjectSearch from './ProjectSearch.vue'
+import ApiUsage from './ApiUsage.vue'
 import {navigation,readMenu,defaultMenu} from './menu'
-import {titles,allowed,availableSections} from './nav'
+import {titles,allowed,availableSections,pages} from './nav'
 const widget=location.pathname.match(/^\/widget\/([a-f0-9]{32})\/?$/)?.[1]
-const compact=ref(!widget&&localStorage.getItem('flow.compact')==='yes'),mobile=ref(false),panel=ref(''),search=ref(''),input=ref(),name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([]),reminders=ref([])
+const compact=ref(false),mobile=ref(false),panel=ref('')
+try{compact.value=!widget&&localStorage.getItem('flow.compact')==='yes'}catch{}
+const name=ref(''),timezone=ref('Asia/Shanghai'),invite=ref(''),error=ref(false),busy=ref(false),recent=ref([]),reminders=ref([])
 const key=computed(()=>state.project?.id)
-const moduleName=computed(()=>availableSections().flatMap(s=>s.items).find(i=>i.paths.includes(state.route))?.path)
-const title=computed(()=>titles()[state.route]||t('工作台','Workspace'))
-const shown=computed(()=>navigation(availableSections(),state.menu))
-const activeMenu=computed(()=>shown.value.flatMap(g=>g.items).find(i=>i.promoted&&i.path===state.route)?.id||moduleName.value)
+const sections=computed(availableSections)
+const section=computed(()=>sections.value.flatMap(s=>s.items).find(i=>i.paths.includes(state.route)))
+const labels=computed(titles)
+const title=computed(()=>labels.value[state.route]||t('工作台','Workspace'))
+const shown=computed(()=>navigation(sections.value,state.menu))
+const caption=item=>item.promoted?labels.value[item.path]:t(item.zh,item.en)
+const activeMenu=computed(()=>shown.value.flatMap(g=>g.items).find(i=>i.promoted&&i.path===state.route)?.id||section.value?.path)
 watch(()=>[state.user?.id,key.value],([user,id])=>{
  state.menu=user&&id?readMenu(user,id):defaultMenu()
 },{immediate:true})
 const path=computed(()=>state.route)
 const initial=computed(()=>state.user?.name?.slice(0,1)?.toUpperCase())
 const owner=computed(()=>state.project?.role==='owner')
-const searchMatches=computed(()=>Object.entries(titles()).filter(([url,n])=>allowed(url)&&n.toLowerCase().includes(search.value.toLowerCase())))
-const contacts=computed(()=>recent.value.filter(c=>c.name.toLowerCase().includes(search.value.toLowerCase())))
 function navigate(url){panel.value='';mobile.value=false;go(url)}
-function open(p){panel.value=panel.value===p?'':p;mobile.value=false;search.value='';invite.value='';name.value='';timezone.value=state.project?.timezone||'Asia/Shanghai';if(p==='search')nextTick(()=>input.value?.focus())}
-function toggle(){if(matchMedia('(max-width:800px)').matches)mobile.value=!mobile.value;else{compact.value=!compact.value;localStorage.setItem('flow.compact',compact.value?'yes':'no')}}
-function action(e){if(e.key==='Escape'){mobile.value=false;panel.value=''}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&state.project){e.preventDefault();open('search')}}
+function open(p){
+ panel.value=panel.value===p?'':p
+ mobile.value=false
+ invite.value=name.value=''
+ timezone.value=state.project?.timezone||'Asia/Shanghai'
+}
+function toggle(){
+ if(matchMedia('(max-width:800px)').matches){mobile.value=!mobile.value;return}
+ compact.value=!compact.value
+ try{localStorage.setItem('flow.compact',compact.value?'yes':'no')}catch{}
+}
+function action(e){
+ if(e.isComposing)return
+ if(e.key==='Escape'){mobile.value=false;panel.value=''}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&state.project){
+  e.preventDefault()
+  if(!e.repeat)open('search')
+ }
+}
 async function init(){try{error.value=false;await loadMe()}catch{error.value=true}}
 async function logout(){try{await api('/api/auth/logout','POST',{});panel.value='';await init();go('/chat')}catch(e){failure(e)}}
 async function select(id){try{await loadMe(id);panel.value='';navigate('/chat')}catch(e){failure(e)}}
@@ -91,52 +113,58 @@ const zones=Intl.supportedValuesOf('timeZone')
  <div v-else class="shell" :class="{compact,mobile}">
   <header class="bar">
    <button class="brand" @click="navigate('/home')"><img src="/brand.svg" alt=""><span>Flow<b>Desk</b></span></button>
-   <button class="baricon" :aria-label="t('折叠菜单','Toggle menu')" @click="toggle"><i :class="compact?'ri-menu-unfold-line':'ri-menu-fold-line'"></i></button>
-   <strong class="crumb">{{title}}</strong>
+   <button class="baricon menu-toggle" :aria-label="t('折叠菜单','Toggle menu')" aria-controls="main-menu" @click="toggle"><i class="ri-menu-line"></i></button>
+   <strong class="crumb" :title="title">{{title}}</strong>
    <div class="grow"></div>
-   <button class="finder" @click="open('search')"><i class="ri-search-line"></i><span>{{t('搜索','Search')}}</span><kbd>Ctrl+K</kbd></button>
-   <BusyToggle :key="state.project.id"/>
-   <button class="language" @click="lang" :title="t('切换英文','Switch to Chinese')"><i class="ri-translate-2"></i> {{ t('English','中文') }}</button>
-   <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length||reminders.length||pendingQueue.length" class="dot"></small></button>
-   <button class="profile-btn" @click="open('account')"><span class="avatar">{{initial}}<small :class="['dot',state.synced?'online':'']"></small></span>
-    <span class="details">{{state.user.name}}<small>{{owner?t('超级管理员','Project owner'):t('客服','Agent')}}</small></span><i class="ri-arrow-down-s-line"></i>
-   </button>
+   <button class="finder" aria-keyshortcuts="Control+k Meta+k" :aria-label="t('搜索','Search')" @click="open('search')"><i class="ri-search-line"></i><span>{{t('搜索','Search')}}</span><kbd>Ctrl+K</kbd></button>
+   <div class="account-controls">
+    <BusyToggle :key="state.project.id"/>
+    <button class="language" @click="lang" :title="t('切换英文','Switch to Chinese')"><i class="ri-translate-2"></i> {{ t('English','中文') }}</button>
+    <button class="baricon" :aria-label="t('消息提醒','Notifications')" @click="open('notifications')"><i class="ri-notification-3-line"></i><small v-if="unread.length||reminders.length||pendingQueue.length" class="dot"></small></button>
+    <button class="profile-btn" @click="open('account')"><span class="avatar">{{initial}}<small :class="['dot',state.synced?'online':'']"></small></span>
+     <span class="details">{{state.user.name}}<small>{{owner?t('超级管理员','Project owner'):t('客服','Agent')}}</small></span><i class="ri-arrow-down-s-line"></i>
+    </button>
+   </div>
   </header>
   <div class="shell-body">
    <div v-if="mobile" class="shade" @click="mobile=false"></div>
-   <aside class="rail">
-    <nav>
+   <aside class="rail" id="main-menu">
+    <nav :aria-label="t('主菜单','Main menu')">
      <div v-for="group in shown" :key="group.zh">
       <small>{{t(group.zh,group.en)}}</small>
-      <button v-for="item in group.items" :key="item.id" :title="item.promoted?titles()[item.path]:t(item.zh,item.en)" :class="{here:activeMenu===item.id}" @click="navigate(item.target)">
-       <i :class="'ri-'+item.icon+'-line'"></i><span>{{item.promoted?titles()[item.path]:t(item.zh,item.en)}}</span>
+      <button v-for="item in group.items" :key="item.id" :title="caption(item)" :aria-label="caption(item)" :aria-current="activeMenu===item.id?'page':undefined" :class="{here:activeMenu===item.id}" @click="navigate(item.target)">
+       <i :class="'ri-'+(item.promoted?pages[item.path].icon:item.icon)+'-line'"></i><span>{{caption(item)}}</span>
        <em v-if="item.path==='/channels/overview'">{{t('免费','Free')}}</em>
        <em v-if="item.path==='/chat'&&unread.length">{{unread.length}}</em>
        <i v-if="item.paths.length>1" class="ri-arrow-right-s-line arrow"></i>
       </button>
      </div>
     </nav>
-    <button class="customize" :class="{here:path==='/menu-customization'}" @click="navigate('/menu-customization')"><i class="ri-settings-3-line"></i><span>{{t('菜单管理','Customize menu')}}</span></button>
+    <button class="customize" :title="t('菜单管理','Customize menu')" :aria-current="path==='/menu-customization'?'page':undefined" :class="{here:path==='/menu-customization'}" @click="navigate('/menu-customization')"><i class="ri-settings-3-line"></i><span>{{t('菜单管理','Customize menu')}}</span></button>
     <div class="project-box">
-     <div class="pj-row"><button @click="open('projects')" class="pj-name"><i class="ri-stack-line"></i><span>{{t('项目','Project')}} &nbsp;{{state.project.name}}</span></button><button @click="copyID" :title="t('复制项目编号','Copy project ID')"><i class="ri-file-copy-line"></i></button><button @click="open('projects')" :title="t('切换项目','Switch project')"><i class="ri-arrow-up-s-line"></i></button></div>
-     <button class="free-row" @click="navigate('/settings/team/subscription')"><small>{{t('基础功能','Base features')}}</small><span>{{t('免费版','Free')}}</span>{{t('无限期','Unlimited')}}<i class="ri-arrow-right-s-line"></i></button>
-     <button class="balance" @click="navigate('/settings/team/subscription')">{{t('项目积分','Credits')}} <b>{{state.balance}}</b></button>
+     <div class="pj-row"><button @click="open('projects')" class="pj-name" :title="state.project.name" :aria-label="t('切换项目','Switch project')+' · '+state.project.name"><i class="ri-stack-line"></i><span>{{t('项目','Project')}} &nbsp;{{state.project.name}}</span></button><button @click="copyID" :title="t('复制项目编号','Copy project ID')"><i class="ri-file-copy-line"></i></button><button @click="open('projects')" :title="t('切换项目','Switch project')"><i class="ri-arrow-up-s-line"></i></button></div>
+     <button class="free-row" @click="navigate('/settings/team/subscription')"><small>{{t('当前套餐','Current plan')}}</small><span>{{t('免费版','Free')}}</span>{{t('永久有效','Forever')}}<i class="ri-arrow-right-s-line"></i></button>
+     <button class="balance" @click="navigate('/settings/team/subscription')">{{t('AI 积分','AI credits')}} <b>{{state.balance}}</b></button>
      <button class="mini" @click="toggle"><i class="ri-arrow-left-right-line"></i>{{t('切换简洁版','Compact view')}}</button>
+     <button class="drawer-close" @click="mobile=false">{{t('收起菜单','Close menu')}}</button>
     </div>
    </aside>
    <main class="stage" :key="key">
-    <div v-if="!allowed(path)" class="center-screen card">{{t('仅项目管理员可访问','Project owners only')}}</div>
-    <div v-else-if="needsWebsite" class="center-screen card"><p>{{t('尚未绑定网站客服渠道，请联系项目管理员。','Ask your project owner for website channel access.')}}</p></div>
-    <Chat v-else-if="path==='/chat'"/>
-    <MenuEditor v-else-if="path==='/menu-customization'"/>
-    <Billing v-else-if="path==='/settings/team/subscription'"/>
-    <Channels v-else-if="moduleName==='/channels/overview'"/>
-    <Service v-else-if="path==='/customer/orders'||path==='/customer/tickets'" :key="path"/>
-    <Automation v-else-if="path==='/automation'"/>
-    <BroadcastTemplates v-else-if="path==='/marketing/broadcast-template'"/>
-    <Campaigns v-else-if="path==='/marketing/broadcast'"/>
-    <Replies v-else-if="path==='/knowledge/library'"/>
-    <Workspace v-else @panel="open" @refresh="sync"/>
+    <SectionMenu v-if="section?.paths.length>1 && section.path!=='/channels/overview'" :item="section" @usage="open('usage')"/>
+    <div class="stage-content">
+     <div v-if="!allowed(path)" class="center-screen card">{{t('仅项目管理员可访问','Project owners only')}}</div>
+     <div v-else-if="needsWebsite" class="center-screen card"><p>{{t('尚未绑定网站客服渠道，请联系项目管理员。','Ask your project owner for website channel access.')}}</p></div>
+     <Chat v-else-if="path==='/chat'"/>
+     <MenuEditor v-else-if="path==='/menu-customization'"/>
+     <Billing v-else-if="path==='/settings/team/subscription'"/>
+     <Channels v-else-if="section?.path==='/channels/overview'"/>
+     <Service v-else-if="path==='/customer/orders'||path==='/customer/tickets'" :key="path"/>
+     <Automation v-else-if="path==='/automation'"/>
+     <BroadcastTemplates v-else-if="path==='/marketing/broadcast-template'"/>
+     <Campaigns v-else-if="path==='/marketing/broadcast'"/>
+     <Replies v-else-if="path==='/knowledge/library'"/>
+     <Workspace v-else @panel="open" @refresh="sync"/>
+    </div>
    </main>
   </div>
   <div v-if="panel" class="shade modal" @click.self="panel=''">
@@ -159,12 +187,8 @@ const zones=Intl.supportedValuesOf('timeZone')
      <label v-else>{{t('一次性邀请码','Single-use invite code')}}<input class="field" v-model.trim="invite" required></label>
      <button class="btn primary" :disabled="busy">{{t('确认','Confirm')}}</button>
     </form>
-    <template v-else-if="panel==='search'">
-     <h3>{{t('搜索当前项目','Search project')}}</h3><input v-model="search" :placeholder="t('搜索菜单或联系人','Pages or contacts')" ref="input" class="field wide">
-     <button class="pick" v-for="c in contacts.slice(0,6)" :key="c.id" @click="see(c)"><i class="ri-user-line"></i>{{c.name}}</button>
-     <button class="pick" v-for="[url,n] of searchMatches" :key="url" @click="navigate(url)"><i class="ri-arrow-right-up-line"></i>{{n}}</button>
-     <p v-if="!contacts.length&&!searchMatches.length" class="muted">{{t('没有匹配结果','No results')}}</p>
-    </template>
+    <ProjectSearch v-else-if="panel==='search'" :contacts="recent" @navigate="navigate" @chat="see" @usage="open('usage')"/>
+    <ApiUsage v-else-if="panel==='usage'&&owner"/>
     <template v-else>
      <template v-if="pendingQueue.length">
       <h3>{{t('网站客服待分配','Website queue')}} · {{pendingQueue.length}}</h3>

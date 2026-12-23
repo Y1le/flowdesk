@@ -4,7 +4,7 @@
   "private":true,
   "version":"0.2.0",
   "type":"module",
-  "scripts":{"dev":"vite","build":"vite build","test":"node tests/menu.mjs && node tests/pages.mjs"},
+  "scripts":{"dev":"vite","build":"vite build","test":"node tests/menu.mjs && node tests/frame.mjs && node tests/pages.mjs"},
   "dependencies":{"vue":"^3.5.22","remixicon":"^4.6.0","qrcode":"^1.5.4"},
   "devDependencies":{"vite":"^6.4.1","@vitejs/plugin-vue":"^5.2.4"}
 }
