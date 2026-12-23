@@ -109,7 +109,7 @@ WITH sessions AS (
  SELECT m.session_id,m.user_id,m.created_at,m.seq,
  CASE WHEN m.kind='incoming' THEN 'incoming'
       WHEN m.kind='activity' THEN 'claim'
-      WHEN EXISTS (SELECT 1 FROM automation_runs r WHERE r.project_id=m.project_id AND r.output_id=m.id) THEN 'auto'
+      WHEN m.user_id IS NULL OR EXISTS (SELECT 1 FROM automation_runs r WHERE r.project_id=m.project_id AND r.output_id=m.id) THEN 'auto'
       ELSE 'human' END AS kind
  FROM chat_messages m JOIN sessions s ON s.id=m.session_id
  WHERE m.project_id=$1 AND (m.kind IN ('incoming','outgoing')

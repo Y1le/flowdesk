@@ -39,6 +39,7 @@ const selectedIds = ref([])
 const selecting = ref(false)
 const busy = ref(false)
 const aiExpanded = ref(false)
+const botCount = computed(() => props.conversations.filter(item => item.status === 'bot').length)
 const collapsed = ref(false)
 const mobileViews = ref(false)
 const widthViews = ref(140)
@@ -322,14 +323,14 @@ function resize(event, view) {
       </div>
       <div class="ai-strip">
         <div class="ai-top">
-          <strong><i></i>{{ t('AI 员工工作台','AI workspace') }}</strong>
-          <small>{{ t('未开启','Off') }}</small>
-          <button class="ai-link" @click="go('/ai-agent/employee')">{{ t('去开启','Set up') }}</button>
+          <strong><i :class="{online:botCount}"></i>{{ t('网站机器人','Website bot') }}</strong>
+          <small>{{ t('接待中','Handling') }} {{ botCount }}</small>
+          <button v-if="state.project.role==='owner'" class="ai-link" @click="go('/bot/config')">{{ t('配置','Setup') }}</button>
           <button class="ai-toggle" :aria-expanded="aiExpanded" :aria-label="t('展开 AI 工作台','Toggle AI details')" @click="aiExpanded=!aiExpanded">
             <i :class="aiExpanded?'ri-subtract-line':'ri-add-line'"></i>
           </button>
         </div>
-        <p v-if="aiExpanded">{{ t('当前项目未连接 AI 服务，客服可正常收发消息。','AI is not connected. Agents can still send and receive messages.') }}</p>
+        <p v-if="aiExpanded">{{ t('在「机器人」页签查看自动接待的会话。人工接管后会持续暂停自动回复。','Open the Bot tab to see automated conversations. Taking over pauses automatic replies until you resume them.') }}</p>
       </div>
       <div class="chat-tabs" role="tablist">
         <button v-for="s in statuses" :key="s" role="tab" :aria-selected="tab===s" :class="{active:tab===s}" @click="tab=s">
@@ -451,6 +452,7 @@ function resize(event, view) {
 .ai-top{height:32px;padding:0 8px;gap:8px}
 .ai-top strong{color:#1e293b;margin-right:auto;font-weight:600;display:flex;align-items:center;gap:5px}
 .ai-top strong i{background:#94a3b8;width:7px;height:7px;border-radius:50%}
+.ai-top strong i.online{background:#16a34a}
 .ai-top small,.chat-list .ai-toggle{border:1px solid #e5e7eb;background:white;border-radius:5px;padding:2px 5px;color:#64748b;font-size:11px}
 .chat-list .ai-link{color:#2563eb;font-size:inherit}
 .chat-tabs{padding:0 8px;justify-content:space-between;flex-shrink:0;height:44px;border-bottom:1px solid #dcdfe6}

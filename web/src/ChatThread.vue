@@ -1,5 +1,6 @@
 <script setup>
 import ContactStage from './ContactStage.vue'
+import BotAssistant from './BotAssistant.vue'
 import ContactFields from './ContactFields.vue'
 import { computed, ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { state, t, projectApi, toast, formatTime, go } from './client.js'
@@ -234,7 +235,7 @@ onBeforeUnmount(() => {
           <b>{{ item.name }}</b>
           <small><i class="ri-chat-3-line"></i> {{ t('网站客服','Web chat') }} · {{ statusName(item.status) }} {{ assignee?.name }}</small>
         </button>
-        <button v-if="item.status==='unassigned'" class="btn primary" :disabled="actionBusy" @click="action('claim')">{{ t('接入','Pick up') }}</button>
+        <button v-if="item.status==='unassigned' || item.status==='bot'" class="btn primary" :disabled="actionBusy" @click="action('claim')">{{ item.status==='bot'? t('人工接管','Take over') : t('接入','Pick up') }}</button>
         <button v-if="open && canManage" class="plain" :title="t('转接','Transfer')" @click="dialog='transfer';feedback=''">
           <i class="ri-user-shared-line"></i>
         </button>
@@ -259,6 +260,8 @@ onBeforeUnmount(() => {
           <button :class="{active:draft.kind==='note'}" @click="chooseKind('note')"><i class="ri-lock-line"></i> {{ t('内部备注','Internal note') }}</button>
           <button class="shortcut" :disabled="draft.sending || locked" @click="showReplies"><i class="ri-bookmark-3-line"></i> {{ t('话术','Saved replies') }}</button>
         </div>
+        <BotAssistant v-if="open && draft.kind==='outgoing' && !assignedElsewhere" :item="item" :disabled="draft.sending"
+                      @insert="insertReply" @change="emit('change')" />
         <textarea ref="editor" v-model="draft[draft.kind]" :disabled="draft.sending || locked" rows="3" maxlength="5000" :placeholder="placeholder" @keydown="keyboard"></textarea>
         <div class="sendrow">
           <small v-if="failure" class="error" role="alert">{{ failure }}</small>

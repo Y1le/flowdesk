@@ -3,11 +3,11 @@ import {t} from './client'
 export function guides(){
  return {
   'ai-robot': {
-   summary:t('用虚构问题测试 AI 员工。当前调试结果只在工作台显示，接待仍由客服处理。','Test an AI employee with fictional questions. Results stay in the console. Agents handle live conversations.'),
+   summary:t('用虚构问题测试 AI 员工。调试结果仅在工作台显示。网站机器人默认仅提供候选，自动回复须由项目管理员单独授权。','Test with fictional questions. Debug results stay in the console. Website bots default to drafts. Auto-replies require a separate owner grant.'),
    steps:[
     [t('确认项目和模型','Check the project and model'),t('请项目管理员在 AI 员工页核对服务商和模型。平台模式需要可用积分，自带密钥模式由服务商计费。连接测试也可能收费。','Ask the project owner to check the provider and model. Platform calls require credits. With a project key the provider bills directly. Connection tests may incur charges.'),'/ai-agent/employee'],
     [t('限定回答范围','Set a narrow scope'),t('在知识库添加一条测试问答，例如「测试商品何时发货」。只发布没有个人信息的测试答案。','Add a test question such as “When does the sample item ship?” Publish a fictional answer without personal data.'),'/ai-agent/knowledge'],
-    [t('创建并启用员工','Enable an employee'),t('填写身份、语言、业务范围和转人工条件。只勾选测试库，保存后确认启用状态。','Set a role, language, scope and handoff conditions. Select only the test library. Save and check the status.'),'/ai-agent/employee'],
+    [t('启用员工并设置网站机器人','Set up the employee and website bot'),t('在 AI 员工页填写身份、语言、业务范围和转人工条件。授权测试库并启用员工。管理员可在机器人页免费预览知识命中，选择平台模型和独立预算后再授权。','Set the role, language, scope and handoff rules on the employee page. Grant the test library and enable the employee. Owners can preview matched sources for free, then authorize a platform model and a separate bot budget.'),'/bot/config'],
     [t('先预览，再决定是否调用','Preview before running'),t('在调试台选择员工，输入测试问题，核对传给服务商的内容和费用。确认后才执行。检查答案与参考资料是否一致，再试一个库外问题。','Choose the employee and preview the test question. Review the data and cost before confirming a call. Compare the answer with your source and try an unrelated question.'),'/ai-agent/debug']
    ]
   },

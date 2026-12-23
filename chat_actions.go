@@ -64,7 +64,7 @@ func (c *chatThread) transition(cmd chatCommand) error {
 	var subject string
 	switch cmd.Action {
 	case "claim":
-		if c.status != "unassigned" {
+		if c.status != "unassigned" && c.status != "bot" {
 			return problem(409, "Conversation changed")
 		}
 		err = c.setAssignee(c.scope.User)

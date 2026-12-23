@@ -88,12 +88,15 @@ func (c *chatThread) setAssignee(id string) error {
 
 // Notes and administrative actions must not clear a customer's wait timer.
 func (c *chatThread) save(effect string) error {
+	takeover := c.scope.User != "" && (effect == "claim" || effect == "assign" || effect == "outgoing" || effect == "reopen")
 	return c.tx.QueryRow(`UPDATE chat_conversations SET status=$3,assignee_id=nullif($4,''),archived=$5,
         version=version+1,updated_at=clock_timestamp(),
+        bot_paused=bot_paused OR ($7 AND EXISTS(SELECT FROM bot_settings WHERE project_id=$1 AND mode='auto')),
+        bot_revision=bot_revision+CASE WHEN $6='archive' THEN 1 ELSE 0 END,
         waiting_since=CASE WHEN $6='incoming' THEN coalesce(waiting_since,clock_timestamp())
                            WHEN $6 IN ('outgoing','close') THEN NULL ELSE waiting_since END
         WHERE project_id=$1 AND id=$2 RETURNING version`,
-		c.scope.Project, c.id, c.status, c.assignee, c.archived, effect).Scan(&c.version)
+		c.scope.Project, c.id, c.status, c.assignee, c.archived, effect, takeover).Scan(&c.version)
 }
 
 func (a *App) commitChat(c *chatThread, event string) error {
@@ -295,6 +298,9 @@ func (a *App) widgetPost(r *http.Request) (any, error) {
 	}
 	if created {
 		if err = c.runWebsiteRules(m); err != nil {
+			return nil, err
+		}
+		if err = c.queueBot(m); err != nil {
 			return nil, err
 		}
 		if err = a.commitChat(&c, p.Kind); err != nil {

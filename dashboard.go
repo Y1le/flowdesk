@@ -60,7 +60,7 @@ WITH sessions AS (
  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS turn
  FROM chat_messages m JOIN sessions s ON s.id=m.session_id
  WHERE m.project_id=$1 AND (m.kind='incoming' OR m.activity='reopen'
- OR (m.kind='outgoing' AND NOT EXISTS(SELECT FROM automation_runs ar WHERE ar.project_id=m.project_id AND ar.output_id=m.id)))
+ OR (m.kind='outgoing' AND m.user_id IS NOT NULL AND NOT EXISTS(SELECT FROM automation_runs ar WHERE ar.project_id=m.project_id AND ar.output_id=m.id)))
 ), responses AS (
  SELECT session_id,turn,extract(epoch FROM min(created_at) FILTER(WHERE kind='outgoing')-min(created_at) FILTER(WHERE kind='incoming')) AS seconds,
  bool_or(activity='reopen' AND user_id IS NULL) visitor_return,

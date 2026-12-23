@@ -19,6 +19,10 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"bot.settings":               {"ai", "配置机器人", "Bot configured"},
+	"bot.pause":                  {"ai", "暂停接待", "Bot paused"},
+	"bot.resume":                 {"ai", "恢复接待", "Bot resumed"},
+	"bot.generate":               {"ai", "生成候选", "Generate suggestions"},
 	"appstore.install":           {"ai", "安装应用", "App installed"},
 	"appstore.save":              {"ai", "保存应用配置", "App configured"},
 	"appstore.enable":            {"ai", "启用应用", "App enabled"},

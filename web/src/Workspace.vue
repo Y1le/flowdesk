@@ -57,6 +57,7 @@ const DataMigration=pageComponent(()=>import('./DataMigration.vue'))
 const OpenPlatform=pageComponent(()=>import('./OpenPlatform.vue'))
 const BusinessAPI=pageComponent(()=>import('./BusinessAPI.vue'))
 const AppStore=pageComponent(()=>import('./AppStore.vue'))
+const Bot=pageComponent(()=>import('./Bot.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -187,6 +188,7 @@ onBeforeUnmount(()=>count++)
   <OpenPlatform v-else-if="page==='/settings/openapi'"/>
   <BusinessAPI v-else-if="page==='/ai-agent/business-api'"/>
   <AppStore v-else-if="page==='/settings/team/appstore'"/>
+  <Bot v-else-if="page==='/bot/config'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
