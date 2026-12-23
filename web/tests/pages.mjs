@@ -19,7 +19,8 @@ try {
   const {titles} = await server.ssrLoadModule('/src/nav.js')
   const {default:App} = await server.ssrLoadModule('/src/App.vue')
   const {official,hosted} = await server.ssrLoadModule('/src/channels.js')
-  assert.deepEqual([official.length,hosted.length],[13,20])
+  assert.deepEqual([official.length,hosted.length],[13,19])
+  assert(!hosted.some(row=>row[0]==='Signal'))
   Object.assign(state,{
     busy:false, user:{id:'staff',name:'Local QA'},
     project:{id:'test',name:'Example',timezone:'America/New_York',role:'owner',widget_enabled:true,widget_key:'a'.repeat(32)}

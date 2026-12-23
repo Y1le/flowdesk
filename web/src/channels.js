@@ -20,6 +20,6 @@ export const hosted=[
  ['小红书','Xiaohongshu','book-2','#ef3054'],['抖音','Douyin','tiktok','#182744','',true],['企业微信','WeCom','wechat-2','#2388f4','',true],
  ['X 云设备','X Cloud','twitter-x','#111827'],['Messenger 个人号','Messenger','messenger','#3982f9'],['Threads 个人号','Threads','threads','#111827','',true],
  ['Pinterest App','Pinterest App','pinterest','#e83043'],['Reddit App','Reddit App','reddit','#f65a32','',true],
- ['LinkedIn App','LinkedIn App','linkedin-box','#2779b3','',true],['QQ App','QQ App','qq','#179ed7'],['Signal','Signal','message-2','#4580eb'],
+ ['LinkedIn App','LinkedIn App','linkedin-box','#2779b3','',true],['QQ App','QQ App','qq','#179ed7'],
  ['微信 App','WeChat','wechat','#0abf62','',true],['Microsoft Teams','Microsoft Teams','microsoft','#596ac4','',true]
 ]

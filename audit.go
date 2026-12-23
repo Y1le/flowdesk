@@ -19,6 +19,9 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"whatsapp.reply":             {"customers", "回复客户", "WhatsApp reply"},
+	"whatsapp.batch":             {"customers", "批量更新客户", "WhatsApp batch updated"},
+	"whatsapp.export":            {"customers", "导出客户", "WhatsApp customers exported"},
 	"ai.tools.consent":           {"ai", "配置工具授权", "Tool permissions changed"},
 	"ai.tools.run":               {"ai", "调用工具", "AI tool invoked"},
 	"bot.settings":               {"ai", "配置机器人", "Bot configured"},

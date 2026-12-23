@@ -30,7 +30,7 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
     <button class="btn primary" @click="go('/channels/plugin')">{{t('接入网站客服','Set up website chat')}} <i class="ri-arrow-right-line"></i></button></div>
     <div class="orb"><img src="/brand.svg" width="90" alt=""><i class="ri-telegram-fill"></i><i class="ri-whatsapp-line"></i><i class="ri-mail-fill"></i></div>
    </div>
-   <div class="hrow"><h3 class="grow">{{t('热门推荐','Recommended')}}</h3><input v-model="q" class="field" :placeholder="t('搜索 33 个接入入口','Search 33 integrations')"></div>
+   <div class="hrow"><h3 class="grow">{{t('热门推荐','Recommended')}}</h3><input v-model="q" class="field" :placeholder="t('搜索 32 个接入入口','Search 32 integrations')"></div>
    <div class="featured" v-if="!q">
     <button v-for="c in [hosted[0],hosted[1],official[0],official[1]]" :key="c[0]" @click="open(c)" :style="{'--hue':c[3]}">
      <i :class="'ri-'+c[2]+'-line'"></i><strong>{{t(c[0],c[1])}}</strong>
