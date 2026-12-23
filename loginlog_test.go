@@ -23,7 +23,8 @@ func TestLoginLogMembershipAndFilters(t *testing.T) {
 	var me, tester testIdentity
 	owner.request("GET", "/api/me", nil, &me, 200)
 	var log struct {
-		Items []struct {
+		Members []struct{ ID, Name string }
+		Items   []struct {
 			Name, Mode, Result, Platform, Network string
 			Member                                string `json:"member_id"`
 		}
@@ -75,6 +76,14 @@ func TestLoginLogMembershipAndFilters(t *testing.T) {
 	if log.Total != 1 || len(log.Items) != 1 || log.Items[0].Name != "Guest QA" {
 		t.Fatal("login filters leaked a nonmatching entry")
 	}
+	owner.request("GET", endpoint+"?mode=login&size=1&page=2", nil, &log, 200)
+	if log.Total != 2 || len(log.Items) != 1 || log.Items[0].Result != "failure" {
+		t.Fatal("mode filter must apply before pagination")
+	}
+	owner.request("GET", endpoint+"?mode=register", nil, &log, 200)
+	if log.Total != 0 {
+		t.Fatal("registration before invitation included")
+	}
 	owner.request("GET", endpoint+"?size=1&page=2", nil, &log, 200)
 	if log.Total != 3 || len(log.Items) != 1 || log.Items[0].Result != "failure" {
 		t.Fatal("inconsistent pagination")
@@ -83,18 +92,18 @@ func TestLoginLogMembershipAndFilters(t *testing.T) {
 	if log.Total != 3 || len(log.Items) != 0 {
 		t.Fatal("out-of-range page lost count")
 	}
-	for _, bad := range []string{"page=0", "size=200", "from=not-a-date", "to=2026-02-30", "from=2025-05-07&to=2025-05-03", "result=fake", "platform=fake", "from=2026-03-08T02:01"} {
+	for _, bad := range []string{"page=0", "size=200", "from=not-a-date", "to=2026-02-30", "from=2025-05-07&to=2025-05-03", "result=fake", "platform=fake", "from=2026-03-08T02:01", "mode=fake", "q=%00", "member=%00"} {
 		owner.request("GET", endpoint+"?"+bad, nil, nil, 400)
 	}
 	owner.request("DELETE", path+"/members/"+tester.User.ID, nil, nil, 200)
 	guest.request("POST", "/api/auth/login", result{"email": email, "password": pass}, nil, 200)
 	guest.request("GET", endpoint, nil, nil, 403)
 	owner.request("GET", endpoint, nil, &log, 200)
-	if log.Total != 3 {
+	if log.Total != 3 || len(log.Members) != 2 || log.Members[1].ID != tester.User.ID {
 		t.Fatal("a later sign-in was shared after removal or history was lost")
 	}
 	owner.request("GET", "/api/projects/"+me.Projects[0].ID+"/login-log", nil, &log, 200)
-	if log.Total != 1 {
+	if log.Total != 1 || len(log.Members) != 1 || log.Members[0].ID != me.User.ID {
 		t.Fatal("cross-project leak")
 	}
 }

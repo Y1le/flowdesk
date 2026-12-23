@@ -98,3 +98,65 @@ func TestAuditExportPagingAndPrivacy(t *testing.T) {
 		t.Fatal("stale owner permitted")
 	}
 }
+
+func TestAuditRequestPrivacyAndLegacyRows(t *testing.T) {
+	a := testApp(t)
+	a.sandbox = true
+	mux := http.NewServeMux()
+	a.identityRoutes(mux)
+	a.operations(mux)
+	a.shiftRoutes(mux)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = "[2001:db8:abc:1234::12]:4128"
+		r.Header.Set("X-Forwarded-For", "198.51.100.211")
+		r.Header.Set("X-Real-IP", "203.0.113.90")
+		mux.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	owner := newAPITester(t, srv.URL)
+	owner.request("POST", "/api/auth/sandbox", result{}, nil, 200)
+	var me testIdentity
+	owner.request("GET", "/api/me", nil, &me, 200)
+	p := me.Projects[0].ID
+	base := "/api/projects/" + p
+	secret := newID()
+	owner.request("PATCH", base+"?token="+secret, result{"name": secret, "timezone": "UTC"}, nil, 200)
+	owner.request("PUT", base+"/roster/availability", result{"online": true}, nil, 200)
+	if _, err := a.db.Exec(`INSERT INTO audit(project_id,actor_id,action,detail)
+ VALUES($1,$2,'project.updated','Asia/Shanghai')`, p, me.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	var raw json.RawMessage
+	owner.request("GET", base+"/audit?page=1", nil, &raw, 200)
+	var page struct{ Items []result }
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Items) != 4 {
+		t.Fatal("expected a historical event and three committed requests")
+	}
+	legacy, availability, project, created := page.Items[0], page.Items[1], page.Items[2], page.Items[3]
+	if legacy["request"] != "" || legacy["ip"] != "" || legacy["params"] != "" || legacy["detail"] != "Asia/Shanghai" {
+		t.Fatal("request metadata invented for historical event")
+	}
+	if project["request"] != "PATCH /api/projects/{project}" || project["ip"] != "2001:db8:abc::/48" ||
+		project["params"] != "timezone=UTC" || availability["params"] != "online=true" || created["params"] != "" {
+		t.Fatal("missing route template, masked IP or safe parameters")
+	}
+	res, err := owner.client.Get(srv.URL + base + "/audit/export?lang=en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	csvBytes, err := io.ReadAll(res.Body)
+	if err != nil || !strings.Contains(string(csvBytes), "Not recorded") || !strings.Contains(string(csvBytes), "online=true") ||
+		!strings.Contains(string(csvBytes), "2001:db8:abc::/48") || !strings.Contains(string(csvBytes), "Hidden") {
+		t.Fatal("export lost the distinction between missing and protected values")
+	}
+	var stored string
+	if err = a.db.QueryRow("SELECT row_to_json(a)::text FROM audit a WHERE project_id=$1 AND action='project.updated' AND request_pattern IS NOT NULL", p).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	for _, private := range []string{secret, "1234::12", "198.51.100", "203.0.113", "desk_session", "token="} {
+		if strings.Contains(string(raw)+string(csvBytes)+stored, private) {
+			t.Fatal("sensitive metadata retained or disclosed")
+		}
+	}
+}

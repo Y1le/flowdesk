@@ -236,6 +236,31 @@ func auditDetail(action, detail string) string {
 	return ""
 }
 
+func recordRequest(tx *sql.Tx, r *http.Request, s Scope, action, detail string) error {
+	// Only the mux template and the direct peer's network belong in the audit trail.
+	_, err := tx.ExecContext(r.Context(), `INSERT INTO audit(project_id,actor_id,action,detail,request_pattern,request_network)
+ VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,'')::cidr)`, s.Project, s.User, action, detail, r.Pattern, loginNetwork(r.RemoteAddr))
+	if err != nil {
+		return err
+	}
+	return signal(tx, s.Project)
+}
+
+func auditParams(code, detail, request string) string {
+	if request == "" || detail == "" {
+		return ""
+	}
+	switch code {
+	case "project.updated":
+		return "timezone=" + detail
+	case "roster.availability":
+		return "online=" + detail
+	case "roster.enforce":
+		return "enforced=" + detail
+	}
+	return ""
+}
+
 func auditCell(value string) string {
 	trimmed := strings.TrimLeftFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\ufeff' })
 	if trimmed != "" && strings.ContainsAny(trimmed[:1], "=+-@") {
@@ -246,9 +271,13 @@ func auditCell(value string) string {
 
 func (a *App) audit(r *http.Request, s Scope) (any, error) { return a.auditQuery(r, s, nil) }
 func (a *App) auditExport(w http.ResponseWriter, r *http.Request) {
+	a.exportLog(w, r, a.auditQuery)
+}
+
+func (a *App) exportLog(w http.ResponseWriter, r *http.Request, query func(*http.Request, Scope, http.ResponseWriter) (any, error)) {
 	s, err := a.scope(r)
 	if err == nil {
-		_, err = a.auditQuery(r, s, w)
+		_, err = query(r, s, w)
 	}
 	if err != nil {
 		if w.Header().Get("Content-Disposition") != "" {
@@ -256,6 +285,28 @@ func (a *App) auditExport(w http.ResponseWriter, r *http.Request) {
 		}
 		respond(w, nil, err)
 	}
+}
+
+func logCSV(w http.ResponseWriter, filename string, header []string) (*csv.Writer, error) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	if _, err := w.Write([]byte("\ufeff")); err != nil {
+		return nil, err
+	}
+	writer := csv.NewWriter(w)
+	writer.UseCRLF = true
+	return writer, writer.Write(header)
+}
+
+func logOwnerZone(r *http.Request, tx *sql.Tx, s Scope) (string, error) {
+	var tz string
+	err := tx.QueryRowContext(r.Context(), `SELECT p.timezone FROM projects p JOIN members m ON m.project_id=p.id
+ WHERE p.id=$1 AND m.user_id=$2 AND m.role='owner'`, s.Project, s.User).Scan(&tz)
+	if err == sql.ErrNoRows {
+		return "", problem(403, "Owner access required")
+	}
+	return tz, err
 }
 
 func (a *App) auditQuery(r *http.Request, s Scope, w http.ResponseWriter) (any, error) {
@@ -268,11 +319,7 @@ func (a *App) auditQuery(r *http.Request, s Scope, w http.ResponseWriter) (any, 
 		return nil, err
 	}
 	defer tx.Rollback()
-	var tz string
-	err = tx.QueryRowContext(ctx, `SELECT p.timezone FROM projects p JOIN members m ON m.project_id=p.id WHERE p.id=$1 AND m.user_id=$2 AND m.role='owner'`, s.Project, s.User).Scan(&tz)
-	if err == sql.ErrNoRows {
-		return nil, problem(403, "Owner access required")
-	}
+	tz, err := logOwnerZone(r, tx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +400,7 @@ func (a *App) auditQuery(r *http.Request, s Scope, w http.ResponseWriter) (any, 
 			return nil, e
 		}
 	}
-	query := "SELECT COALESCE(u.name,''),a.action,a.detail,a.created_at" + where + " ORDER BY a.id DESC"
+	query := `SELECT COALESCE(u.name,''),a.action,a.detail,a.created_at,COALESCE(a.request_pattern,''),COALESCE(a.request_network::text,'')` + where + " ORDER BY a.id DESC"
 	if w == nil {
 		query += " LIMIT $10 OFFSET $11"
 		args = append(args, size, (page-1)*size)
@@ -365,23 +412,19 @@ func (a *App) auditQuery(r *http.Request, s Scope, w http.ResponseWriter) (any, 
 	defer rows.Close()
 	var writer *csv.Writer
 	if w != nil {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="audit.csv"`)
-		if _, err = w.Write([]byte("\ufeff")); err != nil {
-			return nil, err
-		}
-		writer = csv.NewWriter(w)
-		writer.UseCRLF = true
-		if err = writer.Write([][]string{{"时间 (" + tz + ")", "成员", "分类", "操作", "详情", "结果"}, {"Time (" + tz + ")", "Member", "Category", "Action", "Details", "Result"}}[lang]); err != nil {
+		writer, err = logCSV(w, "audit.csv", [][]string{
+			{"时间 (" + tz + ")", "成员", "分类", "操作", "请求", "IP（脱敏）", "结果", "参数", "详情"},
+			{"Time (" + tz + ")", "Member", "Category", "Action", "Request", "Masked IP", "Result", "Parameters", "Details"},
+		}[lang])
+		if err != nil {
 			return nil, err
 		}
 	}
 	items := []result{}
 	for rows.Next() {
-		var name, code, detail string
+		var name, code, detail, request, ip string
 		var at time.Time
-		if err = rows.Scan(&name, &code, &detail, &at); err != nil {
+		if err = rows.Scan(&name, &code, &detail, &at, &request, &ip); err != nil {
 			return nil, err
 		}
 		if name == "" {
@@ -395,13 +438,25 @@ func (a *App) auditQuery(r *http.Request, s Scope, w http.ResponseWriter) (any, 
 		categoryName := auditCategories[ev.category][lang]
 		label := [2]string{ev.zh, ev.en}[lang]
 		detail = auditDetail(code, detail)
+		params := auditParams(code, detail, request)
 		if writer != nil {
-			if err = writer.Write([]string{at.In(zone).Format("2006-01-02 15:04:05 -07:00"), auditCell(name), categoryName, label, auditCell(detail), [2]string{"已提交", "Committed"}[lang]}); err != nil {
+			missing := [2]string{"未记录", "Not recorded"}[lang]
+			if request == "" {
+				request, params = missing, missing
+			} else if params == "" {
+				params = [2]string{"已隐藏", "Hidden"}[lang]
+			}
+			if ip == "" {
+				ip = missing
+			}
+			if err = writer.Write([]string{at.In(zone).Format("2006-01-02 15:04:05 -07:00"), auditCell(name), categoryName, label,
+				auditCell(request), ip, [2]string{"已提交", "Committed"}[lang], auditCell(params), auditCell(detail)}); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		items = append(items, result{"name": name, "action": code, "detail": detail, "at": at, "category": categoryName, "label": label, "result": "success"})
+		items = append(items, result{"name": name, "action": code, "detail": detail, "at": at, "category": categoryName, "label": label,
+			"result": "success", "request": request, "ip": ip, "params": params})
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err

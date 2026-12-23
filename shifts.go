@@ -138,7 +138,7 @@ func (a *App) setAvailability(r *http.Request, s Scope) (any, error) {
 	} else if _, e = tx.Exec("DELETE FROM roster_presence WHERE project_id=$1 AND member_id=$2", s.Project, s.User); e != nil {
 		return nil, e
 	}
-	if e = record(tx, s, "roster.availability", strconv.FormatBool(*in.Online)); e != nil {
+	if e = recordRequest(tx, r, s, "roster.availability", strconv.FormatBool(*in.Online)); e != nil {
 		return nil, e
 	}
 	return result{"online": *in.Online}, tx.Commit()
@@ -223,7 +223,7 @@ func (a *App) changeRoster(r *http.Request, s Scope) (any, error) {
 			return nil, e
 		}
 	}
-	if e = record(tx, s, action, detail); e != nil {
+	if e = recordRequest(tx, r, s, action, detail); e != nil {
 		return nil, e
 	}
 	return result{"version": st.Version + 1, "id": id}, tx.Commit()

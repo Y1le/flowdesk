@@ -1,0 +1,23 @@
+.monitor-log { min-width:0; max-width:100%; color:#344054; font-size:14px }
+.monitor-log .filters { display:flex; flex-wrap:wrap; align-items:end; gap:12px }
+.monitor-log .filters label { display:grid; gap:6px; min-width:0; max-width:100%; color:#526279; font-size:13px }
+.monitor-log .field { color:#25344b; font-size:14px }
+.monitor-log .filters .field { width:100%; min-width:112px; max-width:220px }
+.monitor-log .note { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; margin:16px 0 12px; font-size:13px; color:#617085 }
+.monitor-log .note .btn { margin-left:auto }
+.monitor-log .records { overflow:auto; max-height:65vh }
+.monitor-log table { border-collapse:collapse; text-align:left; width:100%; white-space:nowrap; font-variant-numeric:tabular-nums }
+.monitor-log th,.monitor-log td { padding:13px 12px; border-bottom:1px solid #edf0f5 }
+.monitor-log th { position:sticky; top:0; background:#f6f8fb; color:#596981; font-weight:500 }
+.monitor-log .member { min-width:108px; max-width:220px; white-space:normal; overflow-wrap:anywhere }
+.monitor-log td small { display:block; color:#657189; margin-top:4px; font-size:12px }
+.monitor-log tr:hover td { background:#fafcff }
+.monitor-log .message { text-align:center; padding:42px 0; color:#637186 }
+.monitor-log [role=alert] { color:#b12723 }
+@media(max-width:640px) {
+ .monitor-log .filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .monitor-log .filters label:nth-child(-n+2), .monitor-log .filters .hrow { grid-column:1 / -1 }
+ .monitor-log .filters .field { min-width:0; max-width:none }
+ .monitor-log .note .btn { margin-left:0 }
+ .monitor-log th,.monitor-log td { padding:12px 9px }
+}

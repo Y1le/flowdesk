@@ -149,7 +149,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 			return nil, uniqueErr(e)
 		}
 		var firstProject string
-		if firstProject, e = insertProject(tx, tenant, uid, p.Project, p.Timezone); e != nil {
+		if firstProject, e = insertProject(tx, r, tenant, uid, p.Project, p.Timezone); e != nil {
 			return nil, e
 		}
 		if p.ConfirmReferral {
@@ -158,7 +158,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 			}
 		}
 		if sandbox {
-			if _, e = insertProject(tx, tenant, uid, "North America", "America/New_York"); e != nil {
+			if _, e = insertProject(tx, r, tenant, uid, "North America", "America/New_York"); e != nil {
 				return nil, e
 			}
 		}
@@ -181,7 +181,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, mode string) (any, er
 	http.SetCookie(w, cookie)
 	return nil, nil
 }
-func insertProject(tx *sql.Tx, tenant, uid, name, zone string) (string, error) {
+func insertProject(tx *sql.Tx, r *http.Request, tenant, uid, name, zone string) (string, error) {
 	id := newID()
 	if _, e := tx.Exec("INSERT INTO projects(id,tenant_id,name,timezone,widget_key,created_at) VALUES($1,$2,$3,$4,$5,clock_timestamp())", id, tenant, name, zone, newID()); e != nil {
 		return "", uniqueErr(e)
@@ -189,7 +189,7 @@ func insertProject(tx *sql.Tx, tenant, uid, name, zone string) (string, error) {
 	if _, e := tx.Exec("INSERT INTO members VALUES($1,$2,'owner')", id, uid); e != nil {
 		return "", e
 	}
-	return id, record(tx, Scope{id, uid, "owner"}, "project.created", name)
+	return id, recordRequest(tx, r, Scope{id, uid, "owner"}, "project.created", name)
 }
 func (a *App) me(r *http.Request) (any, error) {
 	uid, e := a.user(r)
@@ -250,7 +250,7 @@ func (a *App) addProject(r *http.Request) (any, error) {
 	if !allowed {
 		return nil, problem(403, "Owner access required")
 	}
-	id, e := insertProject(tx, p.Tenant, uid, strings.TrimSpace(p.Name), p.Timezone)
+	id, e := insertProject(tx, r, p.Tenant, uid, strings.TrimSpace(p.Name), p.Timezone)
 	if e != nil {
 		return nil, e
 	}
@@ -278,7 +278,7 @@ func (a *App) editProject(r *http.Request, s Scope) (any, error) {
 	if _, e = tx.Exec("UPDATE projects SET name=$1,timezone=$2,widget_enabled=coalesce($3,widget_enabled) WHERE id=$4", strings.TrimSpace(p.Name), p.Timezone, p.Enabled, s.Project); e != nil {
 		return nil, uniqueErr(e)
 	}
-	if e = record(tx, s, "project.updated", p.Timezone); e != nil {
+	if e = recordRequest(tx, r, s, "project.updated", p.Timezone); e != nil {
 		return nil, e
 	}
 	return nil, tx.Commit()
@@ -335,7 +335,7 @@ func (a *App) acceptInvite(r *http.Request) (any, error) {
 	if _, e = tx.Exec("INSERT INTO members VALUES ($1,$2,'agent')", id, uid); e != nil {
 		return nil, uniqueErr(e)
 	}
-	if e = record(tx, Scope{id, uid, "agent"}, "member.joined", uid); e != nil {
+	if e = recordRequest(tx, r, Scope{id, uid, "agent"}, "member.joined", uid); e != nil {
 		return nil, e
 	}
 	return result{"id": id}, tx.Commit()
@@ -363,7 +363,7 @@ func (a *App) removeMember(r *http.Request, s Scope) (any, error) {
 	if _, e = tx.Exec("UPDATE chat_sessions SET assignee_id=NULL WHERE project_id=$1 AND assignee_id=$2 AND closed_at IS NULL", s.Project, uid); e != nil {
 		return nil, e
 	}
-	if e = record(tx, s, "member.removed", uid); e != nil {
+	if e = recordRequest(tx, r, s, "member.removed", uid); e != nil {
 		return nil, e
 	}
 	return nil, tx.Commit()

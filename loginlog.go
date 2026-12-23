@@ -98,12 +98,7 @@ func (a *App) loginLog(r *http.Request, s Scope) (any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	var timezone string
-	err = tx.QueryRowContext(ctx, `SELECT p.timezone FROM projects p JOIN members m ON m.project_id=p.id
- WHERE p.id=$1 AND m.user_id=$2 AND m.role='owner'`, s.Project, s.User).Scan(&timezone)
-	if err == sql.ErrNoRows {
-		return nil, problem(403, "Owner access required")
-	}
+	timezone, err := logOwnerZone(r, tx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +126,9 @@ func (a *App) loginLog(r *http.Request, s Scope) (any, error) {
 	if q.Has("size") {
 		size, _ = strconv.Atoi(q.Get("size"))
 	}
-	member, name, outcome, platform := q.Get("member"), strings.TrimSpace(q.Get("q")), q.Get("result"), q.Get("platform")
+	member, name, outcome, platform, mode := q.Get("member"), strings.TrimSpace(q.Get("q")), q.Get("result"), q.Get("platform"), q.Get("mode")
 	if page < 1 || page > 1_000_000 || size < 1 || size > 100 || len(member) > 128 || utf8.RuneCountInString(name) > 64 ||
+		strings.ContainsRune(member+name, 0) || (mode != "" && mode != "login" && mode != "register" && mode != "sandbox") ||
 		(outcome != "" && outcome != "success" && outcome != "failure") ||
 		(platform != "" && platform != "mobile" && platform != "desktop" && platform != "other") {
 		return nil, problem(400, "Invalid login log filters")
@@ -143,14 +139,34 @@ func (a *App) loginLog(r *http.Request, s Scope) (any, error) {
  AND ($4::text='' OR user_id=$4)
  AND ($5::text='' OR strpos(lower(name),lower($5))>0)
  AND ($6::text='' OR success=($6='success'))
- AND ($7::text='' OR platform=$7)`
-	params := []any{s.Project, from, to, member, name, outcome, platform}
+ AND ($7::text='' OR platform=$7)
+ AND ($8::text='' OR mode=$8)`
+	params := []any{s.Project, from, to, member, name, outcome, platform, mode}
 	var total int
 	if err = tx.QueryRowContext(ctx, "SELECT count(*)"+scope, params...).Scan(&total); err != nil {
 		return nil, err
 	}
+	people, err := tx.QueryContext(ctx, `SELECT user_id,name FROM (
+ SELECT DISTINCT ON (user_id) user_id,name FROM login_events WHERE project_id=$1
+ ORDER BY user_id,created_at DESC,id DESC
+ ) AS latest ORDER BY name,user_id`, s.Project)
+	if err != nil {
+		return nil, err
+	}
+	defer people.Close()
+	members := []result{}
+	for people.Next() {
+		var id, displayName string
+		if err = people.Scan(&id, &displayName); err != nil {
+			return nil, err
+		}
+		members = append(members, result{"id": id, "name": displayName})
+	}
+	if err = people.Err(); err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT user_id,name,mode,success,platform,browser,network,created_at`+scope+
-		" ORDER BY created_at DESC,id DESC LIMIT $8 OFFSET $9", append(params, size, (page-1)*size)...)
+		" ORDER BY created_at DESC,id DESC LIMIT $9 OFFSET $10", append(params, size, (page-1)*size)...)
 	if err != nil {
 		return nil, err
 	}
@@ -172,5 +188,5 @@ func (a *App) loginLog(r *http.Request, s Scope) (any, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return result{"total": total, "page": page, "size": size, "items": items}, tx.Commit()
+	return result{"total": total, "page": page, "size": size, "items": items, "members": members}, tx.Commit()
 }
