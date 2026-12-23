@@ -27,7 +27,7 @@ try {
   let count=0
   for (const lang of ['zh','en']) {
     state.lang=lang
-    for (const path of ['/channels/plugin',...Object.keys(titles()).filter(p=>p!=='/channels/plugin')]) {
+    for (const path of ['/reports/social-accounts','/channels/plugin',...Object.keys(titles()).filter(p=>p!=='/channels/plugin')]) {
       state.route=path
       const app=createSSRApp(App)
       const html=await renderToString(app)

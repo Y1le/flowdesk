@@ -54,7 +54,7 @@ Set-Location flowdesk
 | 营销 | 群发草稿、标签受众、多语言群发模板、消息模板预览、变量校验与社媒发帖草稿 | [草稿](docs/campaigns.md) · [群发模板](docs/broadcast-templates.md) · [消息模板](docs/message-templates.md) · [发帖](docs/social.md) |
 | 资料与 AI | 素材分块上传、知识版本与复核、AI 员工及调试、授权后按预算识别阶段 | [素材](docs/materials.md) · [知识库](docs/knowledge.md) · [模型配置](docs/ai.md) · [AI 员工](docs/ai-staff.md) · [自动识别](docs/stage-ai.md) |
 | 经营分析 | 看板、渠道回聊、客户、标签、转化、成员效率和工作量 | [看板](docs/dashboard.md) · [客户与标签](docs/customer-reports.md) · [漏斗](docs/funnel.md) · [服务](docs/service-reports.md) |
-| 报表 | 跨日班次、响应分位数、Excel 工作簿、定时周报与历史快照 | [大报表](docs/bigtable.md) · [日报与周报](docs/digests.md) |
+| 报表 | 跨日班次、响应分位数、Excel 工作簿、定时周报与历史快照 | [大报表](docs/bigtable.md) · [日报与周报](docs/digests.md) · [社媒 UTC 快照](docs/social-report.md) |
 | 智能与告警 | 分类工时估算、逐批预览的 AI 问题分析、站内阈值告警与恢复 | [成本假设](docs/efficiency.md) · [问题分析](docs/issues.md) · [告警配置](docs/alerts.md) |
 | 团队 | 跨日班次、日历排班、上下线、忙碌原因、状态时长与操作审计 | [渠道绑定](docs/bindings.md) · [角色](docs/roles.md) · [排班](docs/shifts.md) · [忙碌](docs/busy.md) · [在线](docs/online.md) · [登录](docs/loginlog.md) · [操作](docs/audit.md) |
 | 项目积分 | 分项目账本、预占与结算、待支付订单逻辑、整笔退款冲正测试 | [计费规则](docs/billing.md) |
