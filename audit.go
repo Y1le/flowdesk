@@ -19,6 +19,8 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"friend.import":              {"marketing", "导入好友名单", "Friend list imported"},
+	"friend.exclude":             {"marketing", "登记好友退订", "Friend request opt-out recorded"},
 	"sms.created":                {"marketing", "创建短信草稿", "SMS draft created"},
 	"sms.updated":                {"marketing", "修改短信草稿", "SMS draft updated"},
 	"sms.deleted":                {"marketing", "删除短信草稿", "SMS draft deleted"},

@@ -50,6 +50,7 @@ const Bindings=pageComponent(()=>import('./Bindings.vue'))
 const Roles=pageComponent(()=>import('./Roles.vue'))
 const SocialReport=pageComponent(()=>import('./SocialReport.vue'))
 const SMS=pageComponent(()=>import('./SMS.vue'))
+const FriendImport=pageComponent(()=>import('./FriendImport.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -173,6 +174,7 @@ onBeforeUnmount(()=>count++)
   <Roles v-else-if="page==='/settings/menu-permission'"/>
   <SocialReport v-else-if="page==='/reports/social-accounts'"/>
   <SMS v-else-if="page==='/marketing/sms'"/>
+  <FriendImport v-else-if="page==='/marketing/batch-add-friends'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />

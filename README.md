@@ -51,7 +51,7 @@ Set-Location flowdesk
 | 客户跟进 | 网站客户列表、手工登记订单、工单状态与跟进历史 | [订单与工单](docs/service.md) |
 | 客户资料 | 客户标签、字段权限、日程与周期提醒、生命周期 | [标签](docs/tags.md) · [字段](docs/fields.md) · [日程](docs/schedule.md) · [阶段](docs/lifecycle.md) |
 | 服务质量 | 内部评分、一次申诉、管理员复核、人工会话分析、网站风险规则和证据 | [质检](docs/quality.md) · [会话分析](docs/session-analysis.md) · [AI 授权](docs/analysis-ai.md) · [风险](docs/risk.md) |
-| 营销 | 群发草稿、标签受众、多语言群发模板、消息模板预览、变量校验与社媒发帖草稿 | [草稿](docs/campaigns.md) · [群发模板](docs/broadcast-templates.md) · [消息模板](docs/message-templates.md) · [发帖](docs/social.md) · [短信营销](docs/sms.md) |
+| 营销 | 群发草稿、标签受众、多语言群发模板、消息模板预览、变量校验与社媒发帖草稿 | [草稿](docs/campaigns.md) · [群发模板](docs/broadcast-templates.md) · [消息模板](docs/message-templates.md) · [发帖](docs/social.md) · [短信营销](docs/sms.md) · [好友名单](docs/friend-import.md) |
 | 资料与 AI | 素材分块上传、知识版本与复核、AI 员工及调试、授权后按预算识别阶段 | [素材](docs/materials.md) · [知识库](docs/knowledge.md) · [模型配置](docs/ai.md) · [AI 员工](docs/ai-staff.md) · [自动识别](docs/stage-ai.md) |
 | 经营分析 | 看板、渠道回聊、客户、标签、转化、成员效率和工作量 | [看板](docs/dashboard.md) · [客户与标签](docs/customer-reports.md) · [漏斗](docs/funnel.md) · [服务](docs/service-reports.md) |
 | 报表 | 跨日班次、响应分位数、Excel 工作簿、定时周报与历史快照 | [大报表](docs/bigtable.md) · [日报与周报](docs/digests.md) · [社媒 UTC 快照](docs/social-report.md) |
