@@ -19,6 +19,7 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"hosting.export":             {"service", "导出托管效果", "Hosting report exported"},
 	"hosting.start":              {"service", "确认托管额度", "Hosting quota confirmed"},
 	"hosting.pause":              {"service", "暂停托管", "Hosting paused"},
 	"hosting.resume":             {"service", "恢复托管", "Hosting resumed"},
