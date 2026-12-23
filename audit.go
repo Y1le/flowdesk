@@ -19,6 +19,13 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"appstore.install":           {"ai", "安装应用", "App installed"},
+	"appstore.save":              {"ai", "保存应用配置", "App configured"},
+	"appstore.enable":            {"ai", "启用应用", "App enabled"},
+	"appstore.disable":           {"ai", "停用应用", "App disabled"},
+	"appstore.check":             {"ai", "检查应用配置", "App checked"},
+	"appstore.revoke":            {"ai", "撤回应用授权", "App revoked"},
+	"appstore.uninstall":         {"ai", "卸载应用", "App uninstalled"},
 	"business_api.create":        {"ai", "创建业务接口", "Business API created"},
 	"business_api.update":        {"ai", "编辑业务接口", "Business API updated"},
 	"business_api.delete":        {"ai", "删除业务接口", "Business API deleted"},

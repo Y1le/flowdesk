@@ -60,6 +60,7 @@ Set-Location flowdesk
 | 项目积分 | 分项目账本、预占与结算、待支付订单逻辑、整笔退款冲正测试 | [计费规则](docs/billing.md) · [邀请与对账](docs/referrals.md) · [历史归档](docs/data-imports.md) |
 | 开放平台 | 项目密钥、授权查询、12 类订阅与回调重试 | [配置与验证](docs/open-platform.md) |
 | 业务 API 管理 | 公开 HTTPS 授权、参数校验、读写分离、逐笔批准、测试与调用记录 | [配置与验证](docs/business-api.md) |
+| 应用商店 | 应用目录、权限分配、配置检查、版本控制、启停与卸载 | [配置与验证](docs/app-store.md) |
 | 外部接入 | 33 个入口的分类、托管与支付 Go 接口、服务状态查询 | [联调样本与合作材料](docs/providers.md) |
 
 ### 进程与数据库
