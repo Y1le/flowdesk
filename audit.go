@@ -19,6 +19,12 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"hosted.begin":               {"service", "发起账号授权", "Start account authorization"},
+	"hosted.link":                {"service", "确认账号授权", "Verify account authorization"},
+	"hosted.cancel":              {"service", "取消账号授权", "Cancel account authorization"},
+	"hosted.status":              {"service", "核对账号状态", "Check account status"},
+	"hosted.disconnect":          {"service", "断开账号授权", "Disconnect account"},
+	"hosted.members":             {"service", "更新账号成员", "Update account members"},
 	"hosting.export":             {"service", "导出托管效果", "Hosting report exported"},
 	"hosting.start":              {"service", "确认托管额度", "Hosting quota confirmed"},
 	"hosting.pause":              {"service", "暂停托管", "Hosting paused"},

@@ -62,6 +62,7 @@ const AITools=pageComponent(()=>import('./AITools.vue'))
 const WhatsApp=pageComponent(()=>import('./WhatsApp.vue'))
 const Hosting=pageComponent(()=>import('./Hosting.vue'))
 const HostingReport=pageComponent(()=>import('./HostingReport.vue'))
+const HostedAccounts=pageComponent(()=>import('./HostedAccounts.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -197,6 +198,7 @@ onBeforeUnmount(()=>count++)
   <WhatsApp v-else-if="page==='/customer/whatsapp'"/>
   <Hosting v-else-if="page==='/nurture/overview'"/>
   <HostingReport v-else-if="page==='/nurture/report'"/>
+  <HostedAccounts v-else-if="page==='/nurture/accounts'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
