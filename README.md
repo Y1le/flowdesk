@@ -51,7 +51,7 @@ Set-Location flowdesk
 | 客户跟进 | 网站客户列表、手工登记订单、工单状态与跟进历史 | [订单与工单](docs/service.md) |
 | 客户资料 | 客户标签、字段权限、日程与周期提醒、生命周期 | [标签](docs/tags.md) · [字段](docs/fields.md) · [日程](docs/schedule.md) · [阶段](docs/lifecycle.md) |
 | 服务质量 | 内部评分、一次申诉、管理员复核、人工会话分析、网站风险规则和证据 | [质检](docs/quality.md) · [会话分析](docs/session-analysis.md) · [AI 授权](docs/analysis-ai.md) · [风险](docs/risk.md) |
-| 营销 | 群发草稿、标签受众、多语言群发模板、消息模板预览、变量校验与社媒发帖草稿 | [草稿](docs/campaigns.md) · [群发模板](docs/broadcast-templates.md) · [消息模板](docs/message-templates.md) · [发帖](docs/social.md) |
+| 营销 | 群发草稿、标签受众、多语言群发模板、消息模板预览、变量校验与社媒发帖草稿 | [草稿](docs/campaigns.md) · [群发模板](docs/broadcast-templates.md) · [消息模板](docs/message-templates.md) · [发帖](docs/social.md) · [短信营销](docs/sms.md) |
 | 资料与 AI | 素材分块上传、知识版本与复核、AI 员工及调试、授权后按预算识别阶段 | [素材](docs/materials.md) · [知识库](docs/knowledge.md) · [模型配置](docs/ai.md) · [AI 员工](docs/ai-staff.md) · [自动识别](docs/stage-ai.md) |
 | 经营分析 | 看板、渠道回聊、客户、标签、转化、成员效率和工作量 | [看板](docs/dashboard.md) · [客户与标签](docs/customer-reports.md) · [漏斗](docs/funnel.md) · [服务](docs/service-reports.md) |
 | 报表 | 跨日班次、响应分位数、Excel 工作簿、定时周报与历史快照 | [大报表](docs/bigtable.md) · [日报与周报](docs/digests.md) · [社媒 UTC 快照](docs/social-report.md) |
@@ -69,7 +69,7 @@ Set-Location flowdesk
 
 ## 当前限制
 
-网站客服支持文本消息。营销模块只保存草稿，不触发真实投递。外部消息、个人账号托管和真实支付仍待服务商授权。设置页的接入教程可以记录准备进度。AI 支持 OpenAI、DeepSeek 与运营方配置的兼容接口，可选择项目密钥或平台积分。测试使用本地模拟服务，真实模型、费用与外发合规仍需联调。生命周期自动识别默认关闭，仅支持管理员设置上限后的平台积分模式。生产部署还需要细粒度权限、数据库行级策略、服务账号分权、访客防滥用、HTTPS、身份恢复、密钥托管、备份恢复验证和监控。
+网站客服支持文本消息。短信营销可导入整批授权的号码并排除退订，未配置授权服务商时不会投递。外部消息、个人账号托管和真实支付仍待服务商授权。设置页的接入教程可以记录准备进度。AI 支持 OpenAI、DeepSeek 与运营方配置的兼容接口，可选择项目密钥或平台积分。测试使用本地模拟服务，真实模型、费用与外发合规仍需联调。生命周期自动识别默认关闭，仅支持管理员设置上限后的平台积分模式。生产部署还需要细粒度权限、数据库行级策略、服务账号分权、访客防滥用、HTTPS、身份恢复、密钥托管、备份恢复验证和监控。
 
 ## 许可说明
 

@@ -27,7 +27,9 @@ try {
   let count=0
   for (const lang of ['zh','en']) {
     state.lang=lang
-    for (const path of ['/reports/social-accounts','/channels/plugin',...Object.keys(titles()).filter(p=>p!=='/channels/plugin')]) {
+    const routes=Object.keys(titles())
+    assert(routes.includes('/channels/plugin'))
+    for (const path of routes) {
       state.route=path
       const app=createSSRApp(App)
       const html=await renderToString(app)
@@ -76,6 +78,11 @@ try {
   const agentItems = availableSections().flatMap(group=>group.items)
   assert(agentItems.find(item=>item.path==='/customer/list').paths.includes('/settings/team/lifecycle'))
   assert(!agentItems.some(item=>item.paths.includes('/marketing/broadcast')))
+  for(const route of ['/marketing/sms','/reports/social-accounts']){
+    state.route=route
+    assert.match(await renderToString(createSSRApp(App)),/Project owners only/,route)
+    assert(!agentItems.some(item=>item.paths.includes(route)))
+  }
   for (const path of ['/settings/menu-permission','/settings/team/bind-agents','/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)

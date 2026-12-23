@@ -19,6 +19,11 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"sms.created":                {"marketing", "创建短信草稿", "SMS draft created"},
+	"sms.updated":                {"marketing", "修改短信草稿", "SMS draft updated"},
+	"sms.deleted":                {"marketing", "删除短信草稿", "SMS draft deleted"},
+	"sms.suppressed":             {"marketing", "登记短信退订", "SMS opt-out recorded"},
+	"sms.queued":                 {"marketing", "提交短信批次", "SMS batch queued"},
 	"analysis.ai.consent":        {"ai", "修改会话分析授权", "Analysis consent changed"},
 	"website.bindings":           {"team", "更新网站渠道绑定", "Website bindings updated"},
 	"website.distribute":         {"team", "分配网站队列", "Website queue distributed"},
