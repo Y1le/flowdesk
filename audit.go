@@ -19,6 +19,11 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"hosting.start":              {"service", "确认托管额度", "Hosting quota confirmed"},
+	"hosting.pause":              {"service", "暂停托管", "Hosting paused"},
+	"hosting.resume":             {"service", "恢复托管", "Hosting resumed"},
+	"hosting.stop":               {"service", "停止托管", "Hosting stopped"},
+	"hosting.reconcile":          {"service", "核对托管回执", "Hosting receipt reconciled"},
 	"whatsapp.reply":             {"customers", "回复客户", "WhatsApp reply"},
 	"whatsapp.batch":             {"customers", "批量更新客户", "WhatsApp batch updated"},
 	"whatsapp.export":            {"customers", "导出客户", "WhatsApp customers exported"},

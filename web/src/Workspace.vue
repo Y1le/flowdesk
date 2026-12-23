@@ -60,6 +60,7 @@ const AppStore=pageComponent(()=>import('./AppStore.vue'))
 const Bot=pageComponent(()=>import('./Bot.vue'))
 const AITools=pageComponent(()=>import('./AITools.vue'))
 const WhatsApp=pageComponent(()=>import('./WhatsApp.vue'))
+const Hosting=pageComponent(()=>import('./Hosting.vue'))
 const emit=defineEmits(['panel','refresh'])
 const page=computed(()=>state.route)
 const owner=computed(()=>state.project.role==='owner')
@@ -193,6 +194,7 @@ onBeforeUnmount(()=>count++)
   <Bot v-else-if="page==='/bot/config'"/>
   <AITools v-else-if="page==='/settings/team/ai-qc'"/>
   <WhatsApp v-else-if="page==='/customer/whatsapp'"/>
+  <Hosting v-else-if="page==='/nurture/overview'"/>
   <template v-else-if="page.startsWith('/customer/')">
    <div class="hrow">
     <Lifecycle compact @filter="stageMembers=$event" />
