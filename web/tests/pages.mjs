@@ -60,6 +60,10 @@ try {
           assert(body.includes(lang==='zh'?'待接入':'Integration pending'))
         }
       }
+      if(path==='/home'){
+        assert(body.includes(lang==='zh'?'月活联系人':'Monthly active contacts'))
+        assert(body.includes('WhatsApp App')&&body.includes('LINE App'))
+      }
       if (path==='/channels/proxy_manage') {
         assert(body.includes(lang==='zh'?'添加代理':'Add proxy'))
         assert.equal((body.match(/<th[ >]/g)||[]).length,12)

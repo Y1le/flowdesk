@@ -1,6 +1,7 @@
 <script setup>
 import {ref,computed,watch,onBeforeUnmount,defineAsyncComponent,h} from 'vue'
 import {state,projectApi,go,toast,loadMe,t,formatTime,failure} from './client'
+const HomeGuide=pageComponent(()=>import('./HomeGuide.vue'))
 const CustomerList=pageComponent(()=>import('./CustomerList.vue'))
 function pageComponent(loader){
  return defineAsyncComponent({
@@ -106,12 +107,7 @@ onBeforeUnmount(()=>count++)
 <template>
  <div class="inside" :class="{customers:page==='/customer/list',overview:page==='/home'||page==='/reports/overview'}">
   <template v-if="page==='/home'||page==='/reports/overview'">
-   <div v-if="page==='/home'" class="intro">
-    <div><h2>{{t('你好，欢迎使用','Welcome to')}} Flow<span>Desk</span></h2>
-     <p>{{state.project.name}} · {{state.project.timezone}}</p>
-     <div class="hrow"><button class="btn primary" @click="go('/channels/plugin')">{{t('接入网站客服','Set up live chat')}} <i class="ri-arrow-right-line"></i></button><button class="btn" @click="go('/chat')">{{t('进入聊天','Open inbox')}}</button></div>
-    </div><img src="/brand.svg" alt="">
-   </div>
+   <HomeGuide v-if="page==='/home'"/>
    <div class="hrow card compact-row">
     <strong class="grow">{{t('经营总览','Overview')}} · {{state.project.timezone}}</strong>
     <select v-model.number="days" class="field"><option :value="1">{{t('今天','Today')}}</option><option :value="7">{{t('近 7 天','Last 7 days')}}</option><option :value="30">{{t('近 30 天','Last 30 days')}}</option></select>

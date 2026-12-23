@@ -1,5 +1,5 @@
 <script setup>
-import {ref,computed} from 'vue'
+import {ref,computed,onMounted} from 'vue'
 import {state,t,go} from './client'
 import {subpaths} from './menu'
 import ProxyManager from './ProxyManager.vue'
@@ -10,6 +10,14 @@ const pages=computed(()=>subpaths(availableSections().flatMap(g=>g.items).find(i
 const icons={'/channels/overview':['links','社媒','Social channels'],'/channels/plugin':['chat-3','网站客服','Website chat'],'/channels/proxy_manage':['global','代理管理','Proxy settings']}
 const q=ref(''),selected=ref(null),count=ref(null)
 const open=c=>{if(c===official[0])go('/channels/plugin');else selected.value=c}
+onMounted(()=>{
+ const focus=state.channelFocus
+ state.channelFocus=null
+ if(state.route==='/channels/overview'&&focus?.project===state.project.id){
+  const channel=[...official,...hosted].find(c=>c[0]===focus.name)
+  if(channel)open(channel)
+ }
+})
 const matches=items=>items.filter(c=>c.join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
 </script>
 <template>
@@ -57,6 +65,7 @@ const matches=items=>items.filter(c=>c.join(' ').toLowerCase().includes(q.value.
   <div class="sheet">
    <button class="close-panel" @click="selected=null"><i class="ri-close-line"></i></button>
    <h3>{{t(selected[0],selected[1])}}</h3>
+   <button class="btn primary" v-if="state.project.role==='owner'&&hosted.slice(0,2).some(c=>c[0]===selected[0])" @click="go('/nurture/accounts')">{{t('连接授权账号','Connect authorized account')}}</button>
    <p>{{selected[4]||t('授权托管','Authorized hosting')}} · {{t('待接入','Not connected')}}</p>
    <p class="muted">{{t('需确认该地区的服务商授权、开发者应用、回调域名及测试账号。','Confirm provider authorization, a developer app, a callback domain and test accounts in the target region.')}}</p>
    <p class="muted">{{t('上线前需逐项验证账号归属、收发回执、权限撤销和重连。当前不会请求账号或发送消息。','Verify ownership, delivery, revocation and reconnection before launch. No external messages will be sent.')}}</p>

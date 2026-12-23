@@ -13,6 +13,7 @@ func (a *App) operations(m *http.ServeMux) {
 		}
 		return result{"status": "ok"}, nil
 	})
+	a.project(m, "GET /api/projects/{project}/home/usage", a.homeUsage)
 	a.project(m, "GET /api/projects/{project}/reports", a.report)
 	a.project(m, "GET /api/projects/{project}/audit", a.audit)
 	m.HandleFunc("GET /api/projects/{project}/audit/export", a.auditExport)
