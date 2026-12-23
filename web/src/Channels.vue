@@ -1,19 +1,16 @@
 <script setup>
 import {ref,computed} from 'vue'
-import {state,t,go,toast} from './client'
+import {state,t,go} from './client'
 import {subpaths} from './menu'
 import ProxyManager from './ProxyManager.vue'
+import SitePlugins from './SitePlugins.vue'
 import {availableSections} from './nav'
 import {official,hosted} from './channels'
 const pages=computed(()=>subpaths(availableSections().flatMap(g=>g.items).find(i=>i.path==='/channels/overview'),state.menu))
 const icons={'/channels/overview':['links','社媒','Social channels'],'/channels/plugin':['chat-3','网站客服','Website chat'],'/channels/proxy_manage':['global','代理管理','Proxy settings']}
-const q=ref(''),selected=ref(null)
-const localSite=['localhost','127.0.0.1','[::1]'].includes(location.hostname)
-const widget=computed(()=>location.origin+'/widget/'+state.project.widget_key+'?lang='+state.lang)
-const snippet=computed(()=>'<script defer src="'+location.origin+'/embed.js" data-key="'+state.project.widget_key+'" data-lang="'+state.lang+'"><'+'/script>')
+const q=ref(''),selected=ref(null),count=ref(null)
 const open=c=>{if(c===official[0])go('/channels/plugin');else selected.value=c}
 const matches=items=>items.filter(c=>c.join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
-async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已复制','Copied'))}catch{toast(t('请手动复制','Select and copy manually'))}}
 </script>
 <template>
 <div class="channels">
@@ -22,11 +19,12 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
   <template v-for="row in pages.filter(p=>p!=='/channels/proxy_manage').map(p=>[p,...icons[p]])" :key="row[0]">
   <p v-if="row[0]==='/channels/plugin'" class="group-title">{{t('已添加渠道','Connected channels')}}</p>
   <button :class="{chosen:state.route===row[0]}" @click="go(row[0])">
-   <i :class="'ri-'+row[1]+'-line'"></i>{{t(row[2],row[3])}}<small v-if="row[0]==='/channels/plugin'">{{state.project.widget_enabled?1:0}}</small>
+   <i :class="'ri-'+row[1]+'-line'"></i>{{t(row[2],row[3])}}<small v-if="row[0]==='/channels/plugin'">{{count??(state.project.widget_enabled?1:0)}}</small>
   </button>
   </template>
  </aside>
  <ProxyManager v-if="state.route==='/channels/proxy_manage'" :key="state.project.id"/>
+ <SitePlugins v-else-if="state.route==='/channels/plugin'" :key="state.project.id" @count="count=$event"/>
  <section v-else class="bodypage">
   <template v-if="state.route==='/channels/overview'">
    <div class="banner">
@@ -54,16 +52,6 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast(t('已�
     </div>
    </template>
   </template>
-  <div v-else-if="state.route==='/channels/plugin'" class="card stacked">
-   <h3>{{t('网站客服','Website chat')}} · {{state.project.name}}</h3>
-   <p class="muted">{{state.project.widget_enabled?t('已启用。将代码放在网站页面的结束标签前。','Enabled. Place the script before the closing body tag.'):t('已关闭。请在系统设置中启用。','Disabled. Enable it in Settings.')}}</p>
-   <label>{{t('访客链接','Visitor URL')}}<input class="field" readonly :value="widget" @click="$event.target.select()"></label>
-   <div class="hrow"><button class="btn" @click="copy(widget)">{{t('复制链接','Copy link')}}</button><a v-if="state.project.widget_enabled" class="btn primary" target="_blank" rel="noopener" :href="widget">{{t('测试收发消息','Test chat')}}</a></div>
-   <label>{{t('站点集成','Site installation')}}<textarea class="field" readonly rows="4" :value="snippet" @click="$event.target.select()"></textarea></label>
-   <div class="hrow"><button class="btn" @click="copy(snippet)">{{t('复制代码','Copy script')}}</button><button class="btn" @click="go('/settings/team/system')">{{t('系统设置','Settings')}}</button></div>
-   <p class="muted" v-if="localSite">{{t('当前地址仅限本机测试。对外嵌入需使用正式 HTTPS 域名。','This address is local. Use a public HTTPS domain for production.')}}</p>
-  </div>
-
  </section>
  <div v-if="selected" class="shade modal" @click.self="selected=null">
   <div class="sheet">

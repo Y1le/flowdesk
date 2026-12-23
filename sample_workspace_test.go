@@ -83,6 +83,9 @@ func newSampleWorkspace(t *testing.T) *sampleWorkspace {
 	f.library()
 	f.marketing()
 	f.channels()
+	site := &pluginTest{t: t, h: f.api, root: "/api/projects/" + p + "/site-plugins", owner: u, sessions: map[string]string{u: f.cookie}}
+	extra := site.create("海外站", websiteBinding{User: f.agent, Receiving: true})
+	site.call(site.session(extra), "POST", "/api/widget/"+extra.Key+"/messages", result{"body": "Is this available in blue?", "client_id": newID()}, nil, 200)
 	proxy := f.call("POST", "proxies", result{"host": "sample.example.com", "port": 1080, "username": "demo", "remark": "测试代理"})
 	f.call("POST", "proxies/"+proxy["id"].(string)+"/bind", result{"version": 1, "channel": "telegram", "account_id": "demo-tg"})
 	f.call("POST", "reports/alerts/config", result{"metric": "unassigned", "enabled": true, "threshold": 1, "version": 0})
@@ -307,7 +310,7 @@ func TestSampleWorkspaceIntegrity(t *testing.T) {
 		{"members", "林夏"}, {"roles", "售后专员"}, {"roster", "日班"}, {"bindings", "许言"},
 		{"binding-targets", f.agent}, {"permissions", `"website_access":true`}, {"views", "售后待回复"},
 		{"login-log", "Chrome"}, {"online-log", "陈晨"}, {"audit", "digest.created"}, {"busy", `"busy":false`},
-		{"proxies", "测试代理"}, {"proxies", `"telegram":1`}, {"conversations", "方禾"}, {"sessions?status=active", "周雨"}, {"sessions?status=history", "吴桐"},
+		{"site-plugins", "海外站"}, {"proxies", "测试代理"}, {"proxies", `"telegram":1`}, {"conversations", "方禾"}, {"sessions?status=active", "周雨"}, {"sessions?status=history", "吴桐"},
 		{"sessions?status=closed", "顾晓"}, {"sessions?status=unassigned", "宋晴"}, {"sessions", `"transfers":1`},
 		{"customer-fields", "所在城市"}, {"orders", "轻旅双肩包"}, {"tickets", "背包划痕换货"},
 		{"quality", "解释清晰"}, {"schedule", "确认换色结果"}, {"tags", "服务类型"}, {"lifecycle", "已下单"},

@@ -65,8 +65,8 @@ try {
         assert.equal((body.match(/<th[ >]/g)||[]).length,12)
       }
       if (path==='/channels/plugin') {
-        assert(body.includes('http://127.0.0.1:8317/embed.js'))
-        assert(body.includes('/widget/'+state.project.widget_key+'?lang='+lang))
+        assert(body.includes(lang==='zh'?'搜索账号、备注、状态':'Search account, note or status'))
+        assert(body.includes(lang==='zh'?'站点集成':'Installation'))
         assert(body.includes(lang==='zh'?'当前地址仅限本机测试':'This address is local'))
       }
       count++
@@ -117,7 +117,10 @@ try {
     assert(!html.includes('Website bot'),route)
     assert(html.includes('WhatsApp'),route)
   }
-  for(const route of ['/chat','/customer/orders','/customer/sessions','/channels/plugin','/reports/overview']){
+  state.route='/channels/plugin'
+  const plugins=await renderToString(createSSRApp(App))
+  assert(!plugins.includes('embed.js')&&!plugins.includes(state.project.widget_key))
+  for(const route of ['/chat','/customer/orders','/customer/sessions','/reports/overview']){
     state.route=route
     const page=await renderToString(createSSRApp(App))
     assert(page.includes('Ask your project owner for website channel access.'),route)

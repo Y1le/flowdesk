@@ -16,8 +16,8 @@ func (a *App) sessionRoutes(m *http.ServeMux) {
 	a.project(m, "GET "+root+"/{id}/messages", a.receptionMessages)
 	a.project(m, "PATCH "+root+"/{id}", a.receptionLabels)
 	a.project(m, "POST "+root+"/export", a.exportReceptions)
-	a.public(m, "GET /api/widget/{key}/rating", a.visitorEvaluation)
-	a.public(m, "POST /api/widget/{key}/rating", a.visitorEvaluation)
+	a.public(m, "GET /api/widget/{key}/rating", a.widgetInbox(a.visitorEvaluation))
+	a.public(m, "POST /api/widget/{key}/rating", a.widgetInbox(a.visitorEvaluation))
 }
 
 type reception struct {

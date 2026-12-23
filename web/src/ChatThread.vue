@@ -8,9 +8,9 @@ import { state, t, projectApi, toast, formatTime, go } from './client.js'
 import { chatError, clientID, isSendKey, messageText, statusName } from './chatCommon.js'
 import ChatDialog from './ChatDialog.vue'
 
-const props = defineProps({item: Object, members: Array, drafts: Map, drawer: Boolean, preview: Boolean})
+const props = defineProps({item: Object, members: Array, drafts: Map, drawer: Boolean, preview: Boolean, plugin: Object})
 const emit = defineEmits(['change','back','deselect'])
-const path = '/conversations/' + props.item.id
+const path = (props.plugin?'/site-plugins/'+props.plugin.id:'')+'/conversations/' + props.item.id
 const pid = state.project.id
 const history = ref([])
 const log = ref()
@@ -232,16 +232,18 @@ onBeforeUnmount(() => {
     <div class="chat-center">
       <div class="room-head">
         <button class="plain back" :title="t('会话列表','Inbox')" @click="emit('back')"><i class="ri-arrow-left-line"></i></button>
-        <button class="identity" @click="editContact">
+        <button class="identity" @click="plugin?(details=true,hideDetails=false):editContact()">
           <b>{{ item.name }}</b>
           <small><i class="ri-chat-3-line"></i> {{ t('网站客服','Web chat') }} · {{ statusName(item.status) }} {{ assignee?.name }}</small>
         </button>
+        <template v-if="!plugin?.deleted">
         <button v-if="item.status==='unassigned' || item.status==='bot'" class="btn primary" :disabled="actionBusy" @click="action('claim')">{{ item.status==='bot'? t('人工接管','Take over') : t('接入','Pick up') }}</button>
         <button v-if="open && canManage" class="plain" :title="t('转接','Transfer')" @click="dialog='transfer';feedback=''">
           <i class="ri-user-shared-line"></i>
         </button>
         <button v-if="open && canManage" class="btn" :disabled="actionBusy" @click="action('close')">{{ t('结束','Close') }}</button>
         <button v-if="!open && canManage" class="btn primary" :disabled="actionBusy" @click="action('reopen')">{{ t('重新打开','Reopen') }}</button>
+        </template>
         <button class="plain profile" :title="t('客户资料','Contact details')" @click="details=true;hideDetails=false"><i class="ri-contacts-book-line"></i></button>
         <button class="plain" :title="t('更多操作','More actions')" @click="dialog='more';feedback=''"><i class="ri-more-2-fill"></i></button>
       </div>
@@ -255,14 +257,14 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="loadFailure" class="error">{{ loadFailure }} <button class="btn" @click="fetchMessages()">{{ t('重试','Retry') }}</button></div>
       </div>
-      <div class="compose" :class="{private:draft.kind==='note'}">
+      <div v-if="!plugin?.deleted" class="compose" :class="{private:draft.kind==='note'}">
         <div class="modes">
           <button :class="{active:draft.kind==='outgoing'}" @click="chooseKind('outgoing')"><i class="ri-reply-line"></i> {{ t('回复','Reply') }}</button>
           <button :class="{active:draft.kind==='note'}" @click="chooseKind('note')"><i class="ri-lock-line"></i> {{ t('内部备注','Internal note') }}</button>
-          <ToolsAssistant v-if="draft.kind==='outgoing' && !preview" :item="item" :history="history" :draft="draft.outgoing" :locked="locked || draft.sending" @insert="draft.outgoing=$event;nextTick(() => editor?.focus())"/>
+          <ToolsAssistant v-if="!plugin && draft.kind==='outgoing' && !preview" :item="item" :history="history" :draft="draft.outgoing" :locked="locked || draft.sending" @insert="draft.outgoing=$event;nextTick(() => editor?.focus())"/>
           <button class="shortcut" :disabled="draft.sending || locked" @click="showReplies"><i class="ri-bookmark-3-line"></i> {{ t('话术','Saved replies') }}</button>
         </div>
-        <BotAssistant v-if="open && draft.kind==='outgoing' && !assignedElsewhere" :item="item" :disabled="draft.sending"
+        <BotAssistant v-if="!plugin && open && draft.kind==='outgoing' && !assignedElsewhere" :item="item" :disabled="draft.sending"
                       @insert="insertReply" @change="emit('change')" />
         <textarea ref="editor" v-model="draft[draft.kind]" :disabled="draft.sending || locked" rows="3" maxlength="5000" :placeholder="placeholder" @keydown="keyboard"></textarea>
         <div class="sendrow">
@@ -280,7 +282,7 @@ onBeforeUnmount(() => {
     <aside class="sidebar-info">
       <div class="side-header">
         <strong>{{ t('客户资料','Contact details') }}</strong>
-        <button class="plain" :title="t('编辑','Edit')" @click="editContact"><i class="ri-edit-line"></i></button>
+        <button v-if="!plugin" class="plain" :title="t('编辑','Edit')" @click="editContact"><i class="ri-edit-line"></i></button>
         <button class="plain" :title="t('收起','Hide')" @click="details=false;hideDetails=true"><i class="ri-arrow-right-double-line"></i></button>
       </div>
       <div class="contact-initial">{{ Array.from(item.name)[0]?.toUpperCase() }}</div>
@@ -293,9 +295,9 @@ onBeforeUnmount(() => {
         <dd><span v-for="tag in item.tags" :key="tag">{{ tag }}</span>{{ !item.tags?.length ? '—' : '' }}</dd>
         <dt>{{ t('备注','Notes') }}</dt><dd>{{ item.note || '—' }}</dd>
       </dl>
-      <button class="btn" @click="editContact">{{ t('编辑资料','Edit profile') }}</button>
-      <ContactStage :key="item.contact_id" :contact-id="item.contact_id" />
-      <ContactFields :key="item.contact_id" :contact-id="item.contact_id" />
+      <button v-if="!plugin" class="btn" @click="editContact">{{ t('编辑资料','Edit profile') }}</button>
+      <ContactStage v-if="!plugin" :key="item.contact_id" :contact-id="item.contact_id" />
+      <ContactFields v-if="!plugin" :key="item.contact_id" :contact-id="item.contact_id" />
     </aside>
 
     <ChatDialog v-if="dialog==='replies'" :title="t('插入话术','Insert saved reply')" @dismiss="dialog=''">
@@ -313,9 +315,9 @@ onBeforeUnmount(() => {
     </ChatDialog>
     <ChatDialog v-if="dialog==='more'" :title="t('会话操作','Chat actions')" @dismiss="dialog=''">
       <div class="actions">
-        <button class="btn" @click="editContact">{{ t('编辑客户资料','Edit contact') }}</button>
-        <button class="btn" :disabled="actionBusy" @click="action(item.muted?'unmute':'mute')">{{ item.muted ? t('关闭免打扰','Unmute') : t('免打扰','Mute') }}</button>
-        <button v-if="canManage" class="btn" :disabled="actionBusy" @click="action(item.archived?'unarchive':'archive')">{{ item.archived?t('移出归档','Unarchive'):t('归档','Archive') }}</button>
+        <button v-if="!plugin" class="btn" @click="editContact">{{ t('编辑客户资料','Edit contact') }}</button>
+        <button v-if="!plugin" class="btn" :disabled="actionBusy" @click="action(item.muted?'unmute':'mute')">{{ item.muted ? t('关闭免打扰','Unmute') : t('免打扰','Mute') }}</button>
+        <button v-if="!plugin && canManage" class="btn" :disabled="actionBusy" @click="action(item.archived?'unarchive':'archive')">{{ item.archived?t('移出归档','Unarchive'):t('归档','Archive') }}</button>
         <button class="btn" @click="emit('deselect')">{{ t('关闭聊天窗口','Dismiss window') }}</button>
       </div>
       <p v-if="feedback" class="error">{{ feedback }}</p>

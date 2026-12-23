@@ -2,7 +2,7 @@
 import {computed,ref,watch,onMounted,onUnmounted} from 'vue'
 import {api,projectApi,state,loadMe,t,toast,lang,go,failure,formatTime} from './client'
 import BusyToggle from './BusyToggle.vue'
-import Chat from './Chat.vue'
+import SiteDesk from './SiteDesk.vue'
 import Widget from './Widget.vue'
 import Billing from './Billing.vue'
 import Access from './Access.vue'
@@ -97,7 +97,7 @@ onMounted(()=>{
 })
 onUnmounted(()=>{disconnect();clearInterval(poll);window.removeEventListener('keydown',action)})
 const pendingQueue=computed(()=>owner.value?recent.value.filter(c=>c.status==='unassigned'&&!c.assignee_id):[])
-const needsWebsite=computed(()=>!['/customer/list','/customer/whatsapp'].includes(path.value)&&state.project?.website_access===false&&(path.value==='/home'||path.value==='/chat'||path.value==='/settings/team/lifecycle'||/^\/(customer|reports|channels)\//.test(path.value)))
+const needsWebsite=computed(()=>!['/channels/plugin','/customer/list','/customer/whatsapp'].includes(path.value)&&state.project?.website_access===false&&(path.value==='/home'||path.value==='/settings/team/lifecycle'||/^\/(customer|reports|channels)\//.test(path.value)))
 const unread=computed(()=>recent.value.filter(c=>c.unread&&!c.muted&&!c.archived))
 function see(c){state.selected=c.id;navigate('/chat')}
 async function copyID(){try{await navigator.clipboard.writeText(key.value);toast(t('已复制项目编号','Project ID copied'))}catch{toast(key.value)}}
@@ -154,7 +154,7 @@ const zones=Intl.supportedValuesOf('timeZone')
     <div class="stage-content">
      <div v-if="!allowed(path)" class="center-screen card">{{t('仅项目管理员可访问','Project owners only')}}</div>
      <div v-else-if="needsWebsite" class="center-screen card"><p>{{t('尚未绑定网站客服渠道，请联系项目管理员。','Ask your project owner for website channel access.')}}</p></div>
-     <Chat v-else-if="path==='/chat'"/>
+     <SiteDesk v-else-if="path==='/chat'"/>
      <MenuEditor v-else-if="path==='/menu-customization'"/>
      <Billing v-else-if="path==='/settings/team/subscription'"/>
      <Channels v-else-if="section?.path==='/channels/overview'"/>

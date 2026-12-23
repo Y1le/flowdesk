@@ -24,8 +24,8 @@ func (a *App) chatRoutes(m *http.ServeMux) {
 	const widget = "/api/widget/{key}"
 	a.public(m, "GET "+widget, a.widgetInfo)
 	a.public(m, "POST "+widget+"/session", a.widgetStart)
-	a.public(m, "GET "+widget+"/messages", a.widgetHistory)
-	a.public(m, "POST "+widget+"/messages", a.widgetPost)
+	a.public(m, "GET "+widget+"/messages", a.widgetInbox(a.widgetHistory))
+	a.public(m, "POST "+widget+"/messages", a.widgetInbox(a.widgetPost))
 }
 
 type chatSummary struct {
@@ -169,7 +169,8 @@ func (p *chatProfile) normalize() error {
 
 func (a *App) widgetInfo(r *http.Request) (any, error) {
 	var name, tz string
-	err := a.db.QueryRowContext(r.Context(), "SELECT name,timezone FROM projects WHERE widget_enabled AND widget_key=$1", r.PathValue("key")).Scan(&name, &tz)
+	err := a.db.QueryRowContext(r.Context(), `SELECT coalesce(nullif(w.title,''),nullif(w.name,''),p.name),p.timezone
+	 FROM site_plugins w JOIN projects p ON p.id=w.project_id WHERE w.enabled AND w.widget_key=$1`, r.PathValue("key")).Scan(&name, &tz)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, problem(404, "Widget unavailable")
 	}
@@ -193,16 +194,21 @@ func (a *App) widgetStart(r *http.Request) (any, error) {
 	}
 	token := newID() + newID()
 	digest := sha256.Sum256([]byte(token))
-	res, err := a.db.ExecContext(r.Context(), `INSERT INTO chat_visitors(project_id,id,token_hash,name,email)
-        SELECT id,$2,$3,$4,$5 FROM projects WHERE widget_key=$1 AND widget_enabled`, r.PathValue("key"), id, digest[:], p.Name, p.Email)
+	var created bool
+	err := a.db.QueryRowContext(r.Context(), `WITH plugin AS (
+	 SELECT w.project_id,w.id FROM projects p JOIN site_plugins w ON w.project_id=p.id
+	 WHERE w.widget_key=$1 AND w.enabled FOR KEY SHARE OF p FOR SHARE OF w
+	), original AS (
+	 INSERT INTO chat_visitors(project_id,id,token_hash,name,email)
+	 SELECT project_id,$2,$3,$4,$5 FROM plugin WHERE id='default'
+	), extra AS (
+	 INSERT INTO site_plugin_threads(project_id,plugin_id,id,token_hash,name,email)
+	 SELECT project_id,id,$2,$3,$4,$5 FROM plugin WHERE id<>'default'
+	) SELECT EXISTS(SELECT FROM plugin)`, r.PathValue("key"), id, digest[:], p.Name, p.Email).Scan(&created)
 	if err != nil {
 		return nil, err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
+	if !created {
 		return nil, problem(404, "Widget unavailable")
 	}
 	return map[string]string{"token": token}, nil
