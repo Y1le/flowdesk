@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -10,6 +11,9 @@ globalThis.window = {addEventListener() {}, removeEventListener() {}}
 globalThis.document = {documentElement: {}, hidden: false}
 Object.defineProperty(globalThis,'localStorage',{value:{getItem(){return null},setItem(){}}, configurable:true})
 globalThis.fetch = async () => ({ok:true, json:async()=>[]})
+// A fixed-height shell toolbar must not clip wrapped permission controls in page forms.
+const shellCSS = readFileSync(new URL('../src/style.css',import.meta.url),'utf8')
+assert.doesNotMatch(shellCSS,/(^|[{},])\s*\.bar\b/m)
 const server = await createServer({
   server:{middlewareMode:true,hmr:false},appType:'custom',
   optimizeDeps:{noDiscovery:true,include:[]}
