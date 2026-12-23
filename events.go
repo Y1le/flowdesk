@@ -107,6 +107,7 @@ func (a *App) drain(ctx context.Context) error {
 func (a *App) worker(ctx context.Context) {
 	go a.stageAIWorker(ctx)
 	go a.botWorker(ctx)
+	go a.channelBotWorker(ctx)
 	go a.openWorker(ctx)
 	go a.analysisAIWorker(ctx)
 	go a.digestWorker(ctx)

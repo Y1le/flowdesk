@@ -18,6 +18,7 @@ type App struct {
 	db       *sql.DB
 	cache    *redis.Client
 	payments paymentAdapter
+	adapters serviceAdapters
 	sandbox  bool
 }
 type Scope struct{ Project, User, Role string }
@@ -135,7 +136,8 @@ func (a *App) handler(static http.Handler) http.Handler {
 	a.automationRoutes(m)
 	a.campaignRoutes(m)
 	a.operations(m)
-	a.hostedAccountRoutes(m)
+	a.hostedAccountRoutes(m, a.adapters.accounts...)
+	a.channelBotRoutes(m)
 	a.hostingReportRoutes(m)
 	a.hostingRoutes(m)
 	a.whatsAppRoutes(m)
@@ -201,7 +203,7 @@ func (a *App) handler(static http.Handler) http.Handler {
 		if !strings.HasPrefix(r.URL.Path, "/widget/") {
 			w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
 		}
-		if !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasSuffix(r.URL.Path, "/events") {
+		if !strings.HasPrefix(r.URL.Path, "/api/") || (r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events")) {
 			m.ServeHTTP(w, r)
 			return
 		}

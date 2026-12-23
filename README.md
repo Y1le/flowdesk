@@ -61,7 +61,7 @@ Set-Location flowdesk
 | 开放平台 | 项目密钥、授权查询、12 类订阅与回调重试 | [配置与验证](docs/open-platform.md) |
 | 业务 API 管理 | 公开 HTTPS 授权、参数校验、读写分离、逐笔批准、测试与调用记录 | [配置与验证](docs/business-api.md) |
 | 应用商店 | 应用目录、权限分配、配置检查、版本控制、启停与卸载 | [配置与验证](docs/app-store.md) |
-| AI 机器人 | 网站渠道候选、按渠道开启自动回复、预算、人工接管与恢复 | [配置与验证](docs/bot.md) |
+| AI 机器人 | 网站、WhatsApp 与 LINE 按账号独立授权、候选、自动回复、人工接管与恢复 | [网站](docs/bot.md) · [账号渠道](docs/channel-bot.md) |
 | AI 工具 | 九类工具授权、人工选用候选、独立预算、图片与语音适配接口 | [配置与验证](docs/ai-tools.md) |
 | WhatsApp 客户 | 按授权账号筛选客户、批量编辑、导出、回聊与送达回执接口 | [配置与验证](docs/whatsapp.md) |
 | 托管中心 | 账号资格、按次确认额度、冻结、暂停恢复、停止、回执核对与按实结算 | [配置与验证](docs/hosting.md) |

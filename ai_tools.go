@@ -21,7 +21,7 @@ type aiTools struct {
 }
 
 func (a *App) aiToolsRoutes(m *http.ServeMux) {
-	svc := &aiTools{aiService: newAIService(a)}
+	svc := &aiTools{aiService: newAIService(a), media: a.adapters.media}
 	const settings = "/api/projects/{project}/ai/tools"
 	const chat = "/api/projects/{project}/conversations/{id}/ai-tools"
 	a.project(m, "GET "+settings, svc.settingsTools)

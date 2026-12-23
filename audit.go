@@ -19,6 +19,9 @@ var auditCategories = map[string][2]string{
 }
 
 var auditEvents = map[string]auditEvent{
+	"channel.bot.settings":       {"ai", "更新账号机器人授权", "Channel bot consent changed"},
+	"channel.bot.pause":          {"ai", "人工接管账号会话", "Channel conversation taken over"},
+	"channel.bot.resume":         {"ai", "恢复账号机器人", "Channel bot resumed"},
 	"hosted.begin":               {"service", "发起账号授权", "Start account authorization"},
 	"hosted.link":                {"service", "确认账号授权", "Verify account authorization"},
 	"hosted.cancel":              {"service", "取消账号授权", "Cancel account authorization"},

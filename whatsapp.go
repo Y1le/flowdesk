@@ -16,7 +16,7 @@ type waService struct {
 }
 
 func (a *App) whatsAppRoutes(m *http.ServeMux) {
-	(&waService{App: a}).register(m)
+	(&waService{App: a, provider: a.adapters.messaging}).register(m)
 }
 func (w *waService) register(m *http.ServeMux) {
 	const path = "/api/projects/{project}/whatsapp"
@@ -203,7 +203,7 @@ func (w *waService) batch(r *http.Request, s Scope) (any, error) {
 			return nil, problem(400, "Invalid selection")
 		}
 		seen[v.ID] = true
-		res, e := tx.Exec(`UPDATE wa_people SET version=version+1,`+update+` WHERE project_id=$1 AND channel_allowed(project_id,account_id,$2) AND id=$3 AND version=$4`, s.Project, s.User, v.ID, v.Version, in.Value)
+		res, e := tx.Exec(`UPDATE wa_people SET version=version+1,`+update+` WHERE project_id=$1 AND channel_allowed(project_id,account_id,$2) AND id=$3 AND version=$4 AND EXISTS(SELECT FROM channel_accounts a WHERE a.project_id=wa_people.project_id AND a.id=wa_people.account_id AND a.channel IN ('whatsapp','whatsapp_api'))`, s.Project, s.User, v.ID, v.Version, in.Value)
 		if e != nil {
 			return nil, e
 		}

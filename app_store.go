@@ -58,7 +58,9 @@ type appStore struct {
 	providers map[string]storeProvider
 }
 
-func (a *App) appStoreRoutes(m *http.ServeMux) { (&appStore{App: a}).routes(m) }
+func (a *App) appStoreRoutes(m *http.ServeMux) {
+	(&appStore{App: a, providers: a.adapters.apps}).routes(m)
+}
 
 func (st *appStore) routes(m *http.ServeMux) {
 	const root = "/api/projects/{project}/appstore"

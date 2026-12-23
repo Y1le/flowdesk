@@ -61,7 +61,9 @@ func (svc *hostingService) adapter(provider string) hostingAdapter {
 	return nil
 }
 
-func (a *App) hostingRoutes(m *http.ServeMux) { (&hostingService{App: a}).registerHosting(m) }
+func (a *App) hostingRoutes(m *http.ServeMux) {
+	(&hostingService{App: a, adapters: a.adapters.hosting}).registerHosting(m)
+}
 func (svc *hostingService) registerHosting(m *http.ServeMux) {
 	const base = "/api/projects/{project}/hosting"
 	svc.project(m, "GET "+base, svc.hostingList)

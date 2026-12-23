@@ -95,11 +95,19 @@ try {
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/,route)
     assert(!agentItems.some(item=>item.paths.includes(route)))
   }
-  for (const path of ['/nurture/accounts','/nurture/report','/nurture/overview','/settings/team/ai-qc','/bot/config','/settings/team/appstore','/ai-agent/business-api','/settings/openapi','/data-migration','/share','/marketing/diversion','/marketing/batch-add-friends','/settings/menu-permission','/settings/team/bind-agents','/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
+  for (const path of ['/nurture/accounts','/nurture/report','/nurture/overview','/settings/team/ai-qc','/settings/team/appstore','/ai-agent/business-api','/settings/openapi','/data-migration','/share','/marketing/diversion','/marketing/batch-add-friends','/settings/menu-permission','/settings/team/bind-agents','/reports/issue-analysis','/marketing/social-posts','/reports/alert-panel','/reports/ai-efficiency','/reports/digest','/marketing/template','/customer/session-qc/analysis','/reports/busy-stats','/reports/funnel','/reports/big-table','/customer/risk-center','/settings/team/risk-config','/settings/team/views','/settings/customer-fields','/ai-agent/debug','/reports/dashboard','/reports/channel','/reports/customer-analysis','/reports/tag','/automation','/marketing/broadcast-template','/settings/monitor/login-log','/settings/monitor/online-log','/reports/service-overview','/reports/member-efficiency','/reports/agent-workload']) {
     state.route=path
     assert.match(await renderToString(createSSRApp(App)),/Project owners only/, path)
   }
   state.project.website_access=false
+  for(const route of ['/bot/config','/customer/whatsapp']){
+    state.route=route
+    const html=await renderToString(createSSRApp(App))
+    assert(!html.includes('Ask your project owner for website channel access.'),route)
+    assert(!html.includes('Project owners only'),route)
+    assert(!html.includes('Website bot'),route)
+    assert(html.includes('WhatsApp'),route)
+  }
   for(const route of ['/chat','/customer/list','/customer/orders','/customer/sessions','/channels/plugin','/reports/overview']){
     state.route=route
     const page=await renderToString(createSSRApp(App))

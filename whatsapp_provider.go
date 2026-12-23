@@ -29,6 +29,10 @@ type WhatsAppReply struct {
 type WhatsAppDelivery struct{ RequestID, State, Receipt string }
 
 func (w *waService) receive(r *http.Request) (any, error) {
+	return w.receiveChannel(r, false)
+}
+
+func (w *waService) receiveChannel(r *http.Request, line bool) (any, error) {
 	if w.provider == nil {
 		return nil, problem(503, "Provider unavailable")
 	}
@@ -36,8 +40,11 @@ func (w *waService) receive(r *http.Request) (any, error) {
 	if e != nil {
 		return nil, problem(401, "Invalid provider signature")
 	}
-	if (ev.Channel != "whatsapp" && ev.Channel != "whatsapp_api") || ev.Account == "" || ev.Provider == "" || ev.EventID == "" || !chatText(ev.EventID, 160) {
+	if (line && ev.Channel != "line") || (!line && ev.Channel != "whatsapp" && ev.Channel != "whatsapp_api") || ev.Account == "" || ev.Provider == "" || ev.EventID == "" || !chatText(ev.EventID, 160) {
 		return nil, problem(400, "Invalid event")
+	}
+	if p, ok := w.provider.(ChannelBotProvider); ok && !p.Supports(ev.Provider, ev.Channel) {
+		return nil, problem(403, "Provider unavailable for this channel")
 	}
 	tx, e := w.db.BeginTx(r.Context(), nil)
 	if e != nil {
@@ -120,6 +127,11 @@ func (w *waService) receive(r *http.Request) (any, error) {
 		// Roll back the provisional profile update as well.
 		return result{"duplicate": true}, nil
 	}
+	if botHumanRequest(ev.Body) {
+		if e = channelBotHumanRequest(tx, project, id); e != nil {
+			return nil, e
+		}
+	}
 	if e = openProviderEvent(r.Context(), tx, project, "message.received", id, "wa:"+id); e == nil {
 		e = signal(tx, project)
 	}
@@ -148,6 +160,10 @@ func (d WhatsAppDelivery) valid() bool {
 	return d.RequestID != "" && chatText(d.RequestID, 100) && chatText(d.Receipt, 160) && d.Receipt != "" && (d.State == "accepted" || d.State == "failed" || d.State == "delivered")
 }
 func (w *waService) reply(r *http.Request, s Scope) (any, error) {
+	return w.replyChannel(r, s, "")
+}
+
+func (w *waService) replyChannel(r *http.Request, s Scope, lineAccount string) (any, error) {
 	var in struct {
 		Request string `json:"request_id"`
 		Body    string `json:"body"`
@@ -164,8 +180,11 @@ func (w *waService) reply(r *http.Request, s Scope) (any, error) {
 	send := WhatsAppReply{Project: s.Project, RequestID: in.Request, Body: in.Body}
 	var account string
 	var version int
-	e = tx.QueryRow(`SELECT a.id,a.provider,a.channel,a.external_id,a.secret_ref,c.external_id,a.version `+waReadable+
-		` AND c.id=$3 AND a.status='active' AND (a.expires_at IS NULL OR a.expires_at>now()) FOR SHARE OF a`, s.Project, s.User, person).Scan(&account, &send.Provider, &send.Channel, &send.Account, &send.SecretRef, &send.ExternalID, &version)
+	e = tx.QueryRow(`SELECT a.id,a.provider,a.channel,a.external_id,a.secret_ref,c.external_id,a.version
+ FROM wa_people c JOIN channel_accounts a ON a.project_id=c.project_id AND a.id=c.account_id
+ WHERE c.project_id=$1 AND channel_allowed(c.project_id,c.account_id,$2) AND c.id=$3
+ AND (($4='' AND a.channel IN ('whatsapp','whatsapp_api')) OR ($4<>'' AND a.channel='line' AND a.id=$4))
+ AND a.status='active' AND (a.expires_at IS NULL OR a.expires_at>now()) FOR SHARE OF a`, s.Project, s.User, person, lineAccount).Scan(&account, &send.Provider, &send.Channel, &send.Account, &send.SecretRef, &send.ExternalID, &version)
 	if e == sql.ErrNoRows {
 		return nil, problem(404, "Contact unavailable")
 	}
@@ -174,6 +193,9 @@ func (w *waService) reply(r *http.Request, s Scope) (any, error) {
 	}
 	if w.provider == nil || send.SecretRef == "" {
 		return nil, problem(503, "Provider unavailable")
+	}
+	if p, ok := w.provider.(ChannelBotProvider); ok && !p.Supports(send.Provider, send.Channel) {
+		return nil, problem(503, "Provider unavailable for this channel")
 	}
 	id := newID()
 	res, e := tx.Exec(`INSERT INTO wa_messages(project_id,account_id,contact_id,id,request_id,actor,body,direction,state)
@@ -189,7 +211,11 @@ func (w *waService) reply(r *http.Request, s Scope) (any, error) {
 		}
 		return result{"id": id, "state": state, "duplicate": true}, e
 	}
-	if e = record(tx, s, "whatsapp.reply", id); e != nil {
+	action := "whatsapp.reply"
+	if lineAccount != "" {
+		action = "line.reply"
+	}
+	if e = record(tx, s, action, id); e != nil {
 		return nil, e
 	}
 	if e = tx.Commit(); e != nil {
