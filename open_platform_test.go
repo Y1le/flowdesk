@@ -18,8 +18,8 @@ func (f openTransport) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func TestOpenPlatform(t *testing.T) {
 	a := testApp(t)
 	s, other := testProject(t, a), testProject(t, a)
-	p := &openPlatform{App: a, key: bytes.Repeat([]byte{2}, 32), approved: []string{"https://crm.example.invalid/events", "https://desk.example.invalid/events"}}
-	c := openConfig{"Demo", true, []string{"contacts", "events"}, []openHook{{"CRM", p.approved[0], []string{"message.received"}, true}, {"Every", p.approved[1], []string{}, true}}, 0}
+	p := &openPlatform{App: a, key: bytes.Repeat([]byte{2}, 32)}
+	c := openConfig{"Demo", true, []string{"contacts", "events"}, []openHook{{"CRM", "https://crm.example.invalid/events", []string{"message.received"}, true}, {"Every", "https://desk.example.invalid/events", []string{}, true}}, 0}
 	req := func(id, action string, body any) *http.Request {
 		b, _ := json.Marshal(body)
 		r := httptest.NewRequest("POST", "/", bytes.NewReader(b))
@@ -32,7 +32,7 @@ func TestOpenPlatform(t *testing.T) {
 	c.Hooks[0].Destination = "http://localhost:1111/test"
 	_, err = p.save(req("", "", c), s)
 	chatStatus(t, err, 400)
-	c.Hooks[0].Destination = p.approved[0]
+	c.Hooks[0].Destination = "https://crm.example.invalid/events"
 	v, err := p.save(req("", "", c), s)
 	chatMust(t, err)
 	tokens := v.(result)

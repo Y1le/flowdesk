@@ -52,11 +52,12 @@ onMounted(load)
   <div class="bar"><label v-for="(name,key) in scopes" :key="key"><input type="checkbox" v-model="form.scopes" :value="key">{{name}}</label></div>
   <p class="muted">{{t('保存配置会取消旧版待投递事件。关闭回调权限后不再发送。','Saving cancels pending events from the prior version. No events are sent without webhook permission.')}}</p>
   <template v-if="form.scopes.includes('events')">
-   <header><h3>{{t('分组回调','Callback groups')}}</h3><button class="btn" type="button" :disabled="form.hooks.length>=Math.min(12,data.destinations.length)" @click="form.hooks.push({label:'',destination:'',events:[],enabled:false})">{{t('添加地址','Add target')}}</button></header>
-   <p v-if="!data.destinations.length" class="notice">{{t('还没有经过平台审核的回调地址。','No approved callback targets yet.')}}</p>
+   <header><h3>{{t('分组回调','Callback groups')}}</h3><button class="btn" type="button" :disabled="form.hooks.length>=12" @click="form.hooks.push({label:'',destination:'',events:[],enabled:false})">{{t('添加地址','Add target')}}</button></header>
+   <p class="notice">{{t('仅填写公开 HTTPS 地址，地址中请勿包含密钥、查询参数或片段。','Use public HTTPS endpoints without secrets, query strings or fragments.')}}</p>
+   <datalist id="callback-presets"><option v-for="url in data.destinations" :key="url" :value="url"/></datalist>
    <div class="box" v-for="(hook,index) in form.hooks" :key="index">
     <label>{{t('分组名称','Group name')}}<input v-model.trim="hook.label" class="field" required maxlength="64"></label>
-    <label>{{t('回调地址','Delivery URL')}}<select class="field" required v-model="hook.destination"><option value="" disabled>{{t('选择已审核地址','Select an approved URL')}}</option><option v-for="url in data.destinations" :key="url">{{url}}</option></select></label>
+    <label>{{t('回调地址','Delivery URL')}}<input class="field" type="url" maxlength="500" list="callback-presets" required placeholder="https://example.org/events" v-model.trim="hook.destination"/></label>
     <div class="bar"><label><input type="checkbox" v-model="hook.enabled">{{t('启用分组','Enable group')}}</label><button type="button" class="btn" @click="form.hooks.splice(index,1)">{{t('移除','Remove')}}</button></div>
     <p>{{!hook.enabled?t('已停用','Paused'):hook.events.length?t('仅推送已选事件','Selected events only'):t('未勾选任何事件，将推送全部 12 类。','No selection sends all 12 event types.')}}</p>
     <div class="options"><label v-for="(name,i) in data.events" :key="name"><input type="checkbox" v-model="hook.events" :value="name">{{t(events[i],name)}}</label></div>

@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
+
 	"os"
 	"slices"
 	"strconv"
@@ -22,7 +22,7 @@ var openEvents = []string{"message.received", "message.sent", "message.result", 
 type openPlatform struct {
 	*App
 	key       []byte
-	approved  []string
+	suggested []string
 	transport http.RoundTripper
 }
 type openHook struct {
@@ -47,9 +47,8 @@ func newOpenPlatform(a *App) *openPlatform {
 	}
 	for _, dest := range strings.Split(os.Getenv("FLOWDESK_CALLBACK_URLS"), ",") {
 		dest = strings.TrimSpace(dest)
-		u, e := url.Parse(dest)
-		if e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && u.RawQuery == "" && len(dest) <= 500 && !slices.Contains(p.approved, dest) {
-			p.approved = append(p.approved, dest)
+		if publicEndpoint(dest) && !slices.Contains(p.suggested, dest) {
+			p.suggested = append(p.suggested, dest)
 		}
 	}
 	return p
@@ -90,7 +89,7 @@ func (p *openPlatform) list(r *http.Request, s Scope) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return result{"items": clients, "events": openEvents, "logs": logs, "ready": len(p.key) == 32, "destinations": append([]string{}, p.approved...)}, nil
+	return result{"items": clients, "events": openEvents, "logs": logs, "ready": len(p.key) == 32, "destinations": append([]string{}, p.suggested...)}, nil
 }
 
 func openSubset(input, allowed []string) bool {
@@ -121,7 +120,7 @@ func (p *openPlatform) save(r *http.Request, s Scope) (any, error) {
 	for i := range c.Hooks {
 		h := &c.Hooks[i]
 		h.Label = strings.TrimSpace(h.Label)
-		if !validTitle(h.Label) || urls[h.Destination] || labels[h.Label] || !slices.Contains(p.approved, h.Destination) || h.Events == nil || !openSubset(h.Events, openEvents) {
+		if !validTitle(h.Label) || urls[h.Destination] || labels[h.Label] || !publicEndpoint(h.Destination) || h.Events == nil || !openSubset(h.Events, openEvents) {
 			return nil, problem(400, "Invalid callback group")
 		}
 		labels[h.Label] = true

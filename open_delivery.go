@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
+
 	"time"
 )
 
@@ -70,7 +70,7 @@ func (p *openPlatform) deliver(ctx context.Context) (bool, error) {
 	err = p.db.QueryRowContext(ctx, `SELECT c.generation FROM open_clients c JOIN open_hooks h ON h.client_id=c.id
  WHERE c.id=$1 AND c.version=$2 AND c.enabled AND h.enabled AND h.destination=$3 AND h.label=$4
  AND c.project_id=$5 AND 'events'=ANY(c.scopes) AND (cardinality(h.events)=0 OR $6=ANY(h.events))`, app, version, dest, group, project, topic).Scan(&gen)
-	if errors.Is(err, sql.ErrNoRows) || !slices.Contains(p.approved, dest) {
+	if errors.Is(err, sql.ErrNoRows) || !publicEndpoint(dest) {
 		return finish("cancelled", 0)
 	}
 	if err != nil {
@@ -89,7 +89,10 @@ func (p *openPlatform) deliver(ctx context.Context) (bool, error) {
 	req.Header.Set("X-App-ID", app)
 	req.Header.Set("X-Timestamp", stamp)
 	req.Header.Set("X-Signature", openMAC([]byte(p.secret(app, gen, "notify")), stamp+"\n"+string(payload)))
-	client := http.Client{Transport: p.transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := publicClient()
+	if p.transport != nil {
+		client.Transport = p.transport
+	}
 	res, e := client.Do(req)
 	status := 0
 	if e == nil {
